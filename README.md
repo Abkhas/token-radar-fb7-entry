@@ -22,7 +22,9 @@ The output goes to `out/` (or `$MAKEFUN_OUTPUT_DIR`): `board.json`, `data.js`, `
 - **Frozen coefficients**: the shipped numbers are frozen so two runs write identical bytes; the runtime refit is printed beside them.
 - **Proof**: each row carries `z_proof`, a recomputation of z from its 14 columns, so board and proof can be checked row by row.
 - **Honest numbers**: the dashboard shows the plain ablation, the held-out RMSE, the no-model clean sheet, and the inversion (rank correlation between TVL and implied value).
-- **Cover**: the dashboard opens on a 2-second cover: top protocol, its implied value and bracket, watchlist coverage, R², held-out RMSE and rank correlation, the first five board rows, the model (formula, bracket, best ablation column, RMSE, walk-forward, two-fold held-out, calibration slope) and the top row's farm economics and plan.
+- **Leap per row**: every row carries its TVL rank and its leap (tvl_rank − rank), so the model's reordering is checkable row by row, not only in the inversion panel.
+- **Farm verdict and net per hour**: every row carries its farm economics and a verdict with the net per hour: net = capital × (implied multiple − 1) − gas over the hold, over the hours the plan takes (Farm at $10/h or more, Worth it at $0, Thin at −$15, else Skip). It is a projection from the model, not a promised yield, and the thresholds ship in `data.js`.
+- **Cover**: the dashboard opens on a 2-second cover: top protocol, its implied value and bracket, watchlist coverage, R², held-out RMSE and rank correlation, the first five board rows with their verdict and net per hour, the model (formula, bracket, best ablation column, RMSE, walk-forward, two-fold held-out, calibration slope) and the top row's farm economics, verdict and plan. The title states the spec and `#at=board` opens the focused board view.
 
 ## Notes
 

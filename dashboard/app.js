@@ -8,7 +8,7 @@
   var DATA = window.RADAR;
   if (!DATA) return;
   var app = document.getElementById('board');
-  var state = { q: '', category: 'all', tab: 'pre-token', sort: 'implied', dir: -1, selected: null };
+  var state = { q: '', category: 'all', tab: 'pre-token', sort: 'implied', dir: -1, selected: null, at: '' };
 
   function fmtUsd(n) {
     if (n === null || n === undefined || !isFinite(n)) return 'n/a';
@@ -25,6 +25,17 @@
     if (days === null || days === undefined) return 'unknown';
     if (days >= 365) return (days / 365).toFixed(1) + 'y';
     return Math.max(0, Math.round(days)) + 'd';
+  }
+  function fmtNet(n) {
+    if (n === null || n === undefined || !isFinite(n)) return 'n/a';
+    return (n >= 0 ? '+$' : '-$') + Math.abs(n).toFixed(2);
+  }
+  function verdictClass(v) {
+    return String(v).toLowerCase().replace(/[^a-z]+/g, '-');
+  }
+  function verdictScale() {
+    var t = DATA.farm_verdict;
+    return 'Farm at $' + t.farm + '/h or more, Worth it at $' + t.worth + ', Thin at −$' + Math.abs(t.thin) + ', else Skip';
   }
   function esc(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -66,6 +77,7 @@
     if (params.get('q')) state.q = params.get('q');
     if (params.get('p')) state.selected = params.get('p');
     if (params.get('category')) state.category = params.get('category');
+    if (params.get('at')) state.at = params.get('at');
   }
   function writeHash() {
     var params = new URLSearchParams();
@@ -103,7 +115,12 @@
 
   function header() {
     return el('header', { class: 'top' },
-      el('div', { class: 'brand' }, el('span', { class: 'mark' }), el('span', { class: 'brand-name', text: 'Token Radar' })),
+      el('div', { class: 'brand' }, el('span', { class: 'mark' }),
+        el('div', { class: 'brand-text' },
+          el('h1', { class: 'brand-title', text: 'Token Radar' }),
+          el('p', { class: 'brand-spec', text: 'Pre-token protocols ranked by a fitted value model, with a farm verdict and net per hour on every row' })
+        )
+      ),
       el('div', { class: 'top-meta' },
         el('span', { text: 'Snapshot ' + DATA.as_of }),
         el('span', { text: 'DefiLlama protocol index' }),
@@ -120,7 +137,7 @@
     return el('section', { class: 'cover' },
       el('div', { class: 'cover-main' },
         el('span', { class: 'cover-kicker', text: 'Top of the board · rank 1 of ' + DATA.board_size }),
-        el('h1', { class: 'cover-name', text: top.name }),
+        el('div', { class: 'cover-name', text: top.name }),
         el('div', { class: 'cover-value' },
           el('b', { text: fmtUsd(top.implied_value_usd) }),
           el('span', { text: 'implied · bracket ' + fmtUsd(top.bracket_low_usd) + ' to ' + fmtUsd(top.bracket_high_usd) })
@@ -135,7 +152,7 @@
             el('span', { class: 'cover-rank', text: '#' + r.rank }),
             el('button', { type: 'button', class: 'cover-row-name', text: r.name, onclick: function () { openDetail(r.slug); } }),
             el('span', { class: 'num', text: fmtUsd(r.implied_value_usd) }),
-            el('span', { class: 'num sub', text: fmtUsd(r.farm_economics.capital_usd) + ' · ' + r.farm_economics.hold_days + 'd' })
+            el('span', { class: 'num sub', text: r.farm_economics.verdict + ' · ' + fmtNet(r.farm_economics.net_per_hour_usd) + '/h' })
           );
         })),
         el('p', { class: 'sub cover-check', text: 'Rank 1 is a real snapshot row, not a placeholder: ' + top.name + ' has ' + fmtUsd(top.tvl_usd) + ' TVL and no token, its z ' + top.z.toFixed(3) + ' recomputed from its ' + top.columns.length + ' columns matches board.json, and it carries ' + top.farm_steps.length + ' farm steps. The page rechecks every row the same way: ' + DATA.rows.filter(function (r) { return Math.abs(zFromColumns(r) - r.z) >= 0.01; }).length + ' of ' + DATA.rows.length + ' mismatch.' })
@@ -163,12 +180,18 @@
       ),
       el('div', { class: 'cover-farm' },
         el('span', { class: 'cover-tag', text: 'Farm ' + top.name }),
+        el('div', { class: 'cover-verdict' },
+          el('span', { class: 'tag verdict v-' + verdictClass(top.farm_economics.verdict), text: top.farm_economics.verdict }),
+          el('b', { class: 'num', text: fmtNet(top.farm_economics.net_per_hour_usd) + ' net per hour' }),
+          el('span', { class: 'sub', text: 'at the model\u2019s ' + top.multiple + 'x implied multiple: ' + fmtNet(top.farm_economics.expected_net_usd) + ' projected net over ' + top.farm_economics.hold_days + 'd' })
+        ),
         el('div', { class: 'cover-chips' },
           el('span', null, el('i', { text: fmtUsd(top.farm_economics.capital_usd) }), ' capital'),
           el('span', null, el('i', { text: '$' + top.farm_economics.gas_setup_usd }), ' gas to set up'),
           el('span', null, el('i', { text: '$' + top.farm_economics.gas_weekly_usd }), ' gas a week'),
+          el('span', null, el('i', { text: '$' + top.farm_economics.gas_over_hold_usd }), ' gas over the hold'),
           el('span', null, el('i', { text: top.farm_economics.hold_days + 'd' }), ' hold'),
-          el('span', null, el('i', { text: top.farm_economics.setup_minutes + ' min' }), ' set-up')
+          el('span', null, el('i', { text: top.farm_economics.hours + 'h' }), ' of work')
         ),
         el('ol', { class: 'cover-steps' }, top.farm_steps.slice(0, 3).map(function (s) {
           var at = s.indexOf(' Cost: ');
@@ -184,14 +207,15 @@
   function lede() {
     return el('section', { class: 'lede' },
       el('div', null,
-        el('h2', { text: DATA.watchlist_size + ' watchlist protocols and ' + DATA.early_size + ' early ones, ranked by implied value' }),
+        el('h2', { text: DATA.watchlist_size + ' watchlist protocols and ' + DATA.early_size + ' early ones, ranked by implied value and judged for farming' }),
         el('p', { text: 'The watchlist is the floor: every protocol with at least ' + fmtUsd(DATA.floor_usd) + ' of TVL and no token on record. The early radar adds pre-token protocols below that floor. Implied value is a model, not a promise.' })
       ),
       el('div', { class: 'facts' },
         el('div', { class: 'fact' }, el('span', { text: 'Early rows below the floor' }), el('b', { text: String(DATA.early_size) })),
         el('div', { class: 'fact' }, el('span', { text: 'Live-token protocols set aside' }), el('b', { text: String(DATA.live_size) })),
         el('div', { class: 'fact' }, el('span', { text: 'Bracket, 10th to 90th' }), el('b', { text: DATA.bracket.low + 'x .. ' + DATA.bracket.high + 'x' })),
-        el('div', { class: 'fact' }, el('span', { text: 'Walk-forward RMSE' }), el('b', { text: DATA.fit.walk_rmse.toFixed(2) }))
+        el('div', { class: 'fact' }, el('span', { text: 'Walk-forward RMSE' }), el('b', { text: DATA.fit.walk_rmse.toFixed(2) })),
+        el('div', { class: 'fact' }, el('span', { text: 'Rows worth farming, $0/h or more' }), el('b', { text: String(DATA.rows.filter(function (r) { return r.farm_economics.net_per_hour_usd >= 0; }).length) + ' of ' + DATA.rows.length }))
       )
     );
   }
@@ -207,7 +231,7 @@
     select.addEventListener('change', function () { state.category = select.value; writeHash(); render(); });
     var pre = el('button', { type: 'button', 'aria-pressed': state.tab === 'pre-token' ? 'true' : 'false', text: 'Pre-token', onclick: function () { state.tab = 'pre-token'; render(); } });
     var live = el('button', { type: 'button', 'aria-pressed': state.tab === 'live' ? 'true' : 'false', text: 'Live token', onclick: function () { state.tab = 'live'; render(); } });
-    return el('div', { class: 'controls' },
+    return el('div', { class: 'controls', id: 'controls' },
       el('div', { class: 'field' }, el('label', { for: 'q', text: 'Search' }), search),
       el('div', { class: 'field' }, el('label', { for: 'category', text: 'Category' }), select),
       el('div', { class: 'field' }, el('span', { class: 'sub', text: 'Token status' }), el('div', { class: 'tabs' }, pre, live)),
@@ -244,7 +268,10 @@
         onclick: function () { openDetail(r.slug); },
         onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(r.slug); } }
       },
-        el('td', { class: 'num', text: String(r.rank) }),
+        el('td', { class: 'num' }, el('div', { class: 'rank-cell' },
+          el('b', { text: String(r.rank) }),
+          el('span', { class: 'leap ' + (r.leap > 0 ? 'pos' : r.leap < 0 ? 'neg' : ''), text: (r.leap > 0 ? '\u2191' : r.leap < 0 ? '\u2193' : '=') + Math.abs(r.leap) })
+        )),
         el('td', null, el('div', { class: 'name' },
           el('b', { text: r.name }),
           el('span', { class: 'sub', text: (r.category || 'Other') + ' on ' + (r.chains && r.chains.length ? r.chains.slice(0, 2).join(', ') : 'an unnamed chain') })
@@ -258,12 +285,15 @@
           el('span', { class: 'num', text: fmtUsd(r.implied_value_usd) })
         )),
         el('td', null, el('div', { class: 'farm-cell' },
-          el('b', { class: 'num', text: fmtUsd(r.farm_economics.capital_usd) }),
-          el('span', { class: 'sub', text: '$' + (r.farm_economics.gas_setup_usd + r.farm_economics.gas_weekly_usd * Math.max(1, Math.round(r.farm_economics.hold_days / 7))) + ' gas · ' + r.farm_economics.hold_days + 'd · ' + r.farm_economics.setup_minutes + ' min' })
+          el('div', { class: 'farm-line' },
+            el('span', { class: 'tag verdict v-' + verdictClass(r.farm_economics.verdict), text: r.farm_economics.verdict }),
+            el('b', { class: 'num', text: fmtNet(r.farm_economics.net_per_hour_usd) + '/h' })
+          ),
+          el('span', { class: 'sub', text: fmtUsd(r.farm_economics.capital_usd) + ' cap · $' + r.farm_economics.gas_over_hold_usd + ' gas · ' + r.farm_economics.hold_days + 'd · ' + r.farm_economics.hours + 'h' })
         ))
       ));
     });
-    return el('div', { class: 'panel' },
+    return el('div', { class: 'panel', id: 'board-table' },
       el('div', { class: 'table-wrap' },
         el('table', null,
           el('caption', { class: 'sub', text: 'Pre-token protocols, strongest implied value first. Select a row for its model proof and farm plan.' }),
@@ -275,7 +305,7 @@
             sortHeader('growth', '7d'),
             sortHeader('age', 'Age'),
             sortHeader('implied', 'Implied value'),
-            el('th', { scope: 'col', text: 'Farm: capital · gas · hold · time' })
+            el('th', { scope: 'col', text: 'Farm: verdict · net/h · capital · gas · hold' })
           )),
           tbody
         )
@@ -328,7 +358,8 @@
         el('div', { class: 'proof' }, el('b', { text: 'Held out' }), el('span', { text: 'Two-fold RMSE ' + DATA.fit.two_fold_rmse.toFixed(3) + ' and walk-forward RMSE ' + DATA.fit.walk_rmse.toFixed(3) + ' (fit on older listings, score younger ones).' })),
         el('div', { class: 'proof' }, el('b', { text: 'Without a model' }), el('span', { text: 'Clean sheet: every protocol at ' + sheet.multiple + 'x its TVL scores RMSE ' + sheet.rmse.toFixed(3) + ' and misses ' + sheet.miss + ' of ' + sheet.n + ' rows. The model beats it by ' + (sheet.rmse - DATA.fit.rmse).toFixed(3) + '.' })),
         el('div', { class: 'proof' }, el('b', { text: 'Ablation' }), el('span', { text: 'Dropping one column at a time: the biggest earner is ' + best.name + ' (' + best.delta_rmse.toFixed(4) + '), the weakest is ' + worst.name + ' (' + worst.delta_rmse.toFixed(4) + '). Negative means the column costs error when present.' })),
-        el('div', { class: 'proof' }, el('b', { text: 'Order' }), el('span', { text: 'TVL and implied ranks agree at ρ ' + DATA.inversion.rho.toFixed(3) + ' over the board: the model reorders, it does not repeat the TVL table.' }))
+        el('div', { class: 'proof' }, el('b', { text: 'Order' }), el('span', { text: 'TVL and implied ranks agree at ρ ' + DATA.inversion.rho.toFixed(3) + ' over the board: the model reorders, it does not repeat the TVL table.' })),
+        el('div', { class: 'proof' }, el('b', { text: 'Farm verdict' }), el('span', { text: 'Net = capital × (implied multiple − 1) − gas over the hold; hours = set-up + weekly work × weeks; net per hour = net ÷ hours. ' + verdictScale() + '. Gas is fixed, so the net scales with the capital.' }))
       ),
       el('div', { class: 'proof' },
         el('b', { text: 'Calibration: predicted z against actual ln(market cap)' }),
@@ -405,6 +436,7 @@
         el('div', null, el('span', { text: 'TVL' }), el('b', { class: 'num', text: fmtUsd(row.tvl_usd) })),
         el('div', null, el('span', { text: 'Seven-day growth' }), el('b', { class: 'num', text: fmtPct(row.change_7d) })),
         el('div', null, el('span', { text: 'Age with no token' }), el('b', { class: 'num', text: fmtAge(row.age_days) })),
+        el('div', null, el('span', { text: 'TVL rank \u2192 implied rank' }), el('b', { class: 'num', text: '#' + row.tvl_rank + ' \u2192 #' + row.rank + ' (' + (row.leap > 0 ? '+' : '') + row.leap + ')' })),
         el('div', null, el('span', { text: 'Implied multiple' }), el('b', { class: 'num', text: row.multiple + 'x' })),
         el('div', null, el('span', { text: 'Bracket' }), el('b', { class: 'num', text: fmtUsd(row.bracket_low_usd) + ' .. ' + fmtUsd(row.bracket_high_usd) })),
         el('div', null, el('span', { text: 'Implied value' }), el('b', { class: 'num', text: fmtUsd(row.implied_value_usd) }))
@@ -412,19 +444,26 @@
       el('p', { class: 'sub', text: 'Proof: the page recomputes z = ' + z.toFixed(3) + ' from this row’s ' + row.columns.length + ' columns and the shipped coefficients, and board.json carries ' + row.z.toFixed(3) + (ok ? '. They match.' : '. They differ: the data would be stale.') + ' This is an estimate, not a price.' })
     ));
     var eco = row.farm_economics;
-    var holdWeeks = Math.max(1, Math.round(eco.hold_days / 7));
-    var gasOverHold = eco.gas_setup_usd + eco.gas_weekly_usd * holdWeeks;
     dialog.appendChild(el('section', { class: 'detail-section' },
       el('h3', { text: 'Farm economics' }),
+      el('div', { class: 'verdict-line' },
+        el('span', { class: 'tag verdict v-' + verdictClass(eco.verdict), text: eco.verdict }),
+        el('b', { class: 'num', text: fmtNet(eco.net_per_hour_usd) + ' net per hour' }),
+        el('span', { class: 'sub', text: 'at the model\u2019s ' + row.multiple + 'x implied multiple, not a promised yield' })
+      ),
       el('div', { class: 'equation' },
         el('div', null, el('span', { text: 'Capital tied up' }), el('b', { class: 'num', text: fmtUsd(eco.capital_usd) })),
         el('div', null, el('span', { text: 'Gas to set up' }), el('b', { class: 'num', text: '$' + eco.gas_setup_usd })),
         el('div', null, el('span', { text: 'Gas a week, both forks' }), el('b', { class: 'num', text: '$' + eco.gas_weekly_usd })),
         el('div', null, el('span', { text: 'Hold' }), el('b', { class: 'num', text: eco.hold_days + ' days' })),
-        el('div', null, el('span', { text: 'Gas over the hold' }), el('b', { class: 'num', text: '$' + gasOverHold })),
-        el('div', null, el('span', { text: 'Time' }), el('b', { class: 'num', text: eco.setup_minutes + ' min + ' + eco.weekly_minutes + ' min a week' })),
-        el('div', null, el('span', { text: 'Total cost over the hold' }), el('b', { class: 'num', text: fmtUsd(eco.capital_usd + gasOverHold) + ' (capital is not spent)' }))
-      )
+        el('div', null, el('span', { text: 'Gas over the hold' }), el('b', { class: 'num', text: '$' + eco.gas_over_hold_usd })),
+        el('div', null, el('span', { text: 'Time' }), el('b', { class: 'num', text: eco.setup_minutes + ' min + ' + eco.weekly_minutes + ' min a week = ' + eco.hours + 'h' })),
+        el('div', null, el('span', { text: 'Projected net over the hold' }), el('b', { class: 'num', text: fmtNet(eco.expected_net_usd) })),
+        el('div', null, el('span', { text: 'Net per hour' }), el('b', { class: 'num', text: fmtNet(eco.net_per_hour_usd) })),
+        el('div', null, el('span', { text: 'Net per hour, per $100 of capital' }), el('b', { class: 'num', text: fmtNet(eco.net_per_hour_per_100_usd) })),
+        el('div', null, el('span', { text: 'Total cost over the hold' }), el('b', { class: 'num', text: fmtUsd(eco.capital_usd + eco.gas_over_hold_usd) + ' (capital is not spent)' }))
+      ),
+      el('p', { class: 'sub', text: 'Verdict: ' + verdictScale() + '. Net = capital × (implied multiple − 1) − gas over the hold, over the hours the plan takes; gas is fixed, so doubling the position doubles the net.' })
     ));
     dialog.appendChild(el('section', { class: 'detail-section' },
       el('h3', { text: 'Farm plan' }),
@@ -446,11 +485,14 @@
     app.textContent = '';
     var shell = el('div', { class: 'shell' });
     shell.appendChild(header());
-    shell.appendChild(cover());
-    shell.appendChild(lede());
+    // #at=board is the focused board view: the filters and the table, without the cover above them.
+    if (state.at !== 'board') {
+      shell.appendChild(cover());
+      shell.appendChild(lede());
+    }
     shell.appendChild(controls());
     shell.appendChild(state.tab === 'pre-token' ? boardTable() : liveTable());
-    if (state.tab === 'pre-token') {
+    if (state.tab === 'pre-token' && state.at !== 'board') {
       shell.appendChild(modelPanel());
       shell.appendChild(inversionPanel());
     }

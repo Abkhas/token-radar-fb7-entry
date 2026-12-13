@@ -168,7 +168,7 @@ export interface FarmStep {
   time: string;
 }
 
-/** A farm plan's economics, in numbers: what it ties up and what it burns. */
+/** A farm plan's economics, in numbers: what it ties up, what it burns and what it is worth. */
 export interface FarmEconomics {
   capital_usd: number;
   /** One-off gas: the wallet, the deposit and fork B's set-up. */
@@ -179,6 +179,29 @@ export interface FarmEconomics {
   /** One-off minutes: set-up, forks, reward check and log. */
   setup_minutes: number;
   weekly_minutes: number;
+  /** Set-up gas plus upkeep for the weeks held. */
+  gas_over_hold_usd: number;
+  /** The plan's hours: set-up plus weekly work over the hold. */
+  hours: number;
+  /** Projected net at the model's implied multiple: capital × (multiple − 1) − gas over the hold. */
+  expected_net_usd: number;
+  net_per_hour_usd: number;
+  /** The same net per hour for every $100 of capital: double the position, double the net. */
+  net_per_hour_per_100_usd: number;
+  verdict: FarmVerdict;
+}
+
+/** What a farm is worth at its net per hour: one word, from fixed thresholds. */
+export type FarmVerdict = 'Farm' | 'Worth it' | 'Thin' | 'Skip';
+
+/** Dollars of projected net per hour at which each verdict starts, highest first. */
+export const FARM_VERDICT_THRESHOLDS: { farm: number; worth: number; thin: number } = { farm: 10, worth: 0, thin: -15 };
+
+export function verdictOf(netPerHour: number): FarmVerdict {
+  if (netPerHour >= FARM_VERDICT_THRESHOLDS.farm) return 'Farm';
+  if (netPerHour >= FARM_VERDICT_THRESHOLDS.worth) return 'Worth it';
+  if (netPerHour >= FARM_VERDICT_THRESHOLDS.thin) return 'Thin';
+  return 'Skip';
 }
 
 export interface BoardRow {
@@ -195,6 +218,10 @@ export interface BoardRow {
   symbol: string | null;
   token_status: 'pre-token';
   age_days: number | null;
+  /** This row's rank in the board ordered by TVL alone. */
+  tvl_rank: number;
+  /** tvl_rank − rank: positive when the model lifts the row, negative when it pulls it down. */
+  leap: number;
   implied_value_usd: number;
   model: {
     columns: number[];
@@ -223,6 +250,8 @@ export interface RadarRow {
   mcap_usd: number | null;
   listed_at: string | null;
   age_days: number | null;
+  tvl_rank: number;
+  leap: number;
   implied_value_usd: number;
   bracket_low_usd: number;
   bracket_high_usd: number;
@@ -260,6 +289,7 @@ export interface RadarData {
   ablation: Ablation[];
   clean_sheet: CleanSheet;
   calibration: Calibration;
+  farm_verdict: { farm: number; worth: number; thin: number };
   inversion: Inversion;
   watchlist_size: number;
   board_size: number;
@@ -440,6 +470,7 @@ export function calFarm(s: Snapshot, model: ModelConstants = MODEL): BracketFit 
   };
 }
 
+const round2 = (n: number): number => Math.round(n * 100) / 100;
 const round4 = (n: number): number => Math.round(n * 1e4) / 1e4;
 const round6 = (n: number): number => Math.round(n * 1e6) / 1e6;
 
@@ -537,16 +568,14 @@ export function cleanSheet(s: Snapshot): CleanSheet {
   return { multiple: round4(multiple), rmse: round6(rmse(errs)), miss, n: dated.length };
 }
 
-/** The inversion: where the TVL order and the implied order disagree, computed on the board. */
+/** The inversion: where the TVL order and the implied order disagree, read off the board's own leap. */
 export function inversion(board: BoardRow[]): Inversion {
-  const byTvl = board.slice().sort((a, b) => b.tvl_usd - a.tvl_usd || a.slug.localeCompare(b.slug));
-  const tvlRank = new Map(byTvl.map((r, i) => [r.slug, i + 1]));
   const rows: InversionRow[] = board.map((r) => ({
     slug: r.slug,
     name: r.name,
-    tvl_rank: tvlRank.get(r.slug) ?? 0,
+    tvl_rank: r.tvl_rank,
     implied_rank: r.rank,
-    leap: (tvlRank.get(r.slug) ?? 0) - r.rank,
+    leap: r.leap,
     multiple: round4(r.implied_value_usd / Math.max(1, r.tvl_usd)),
   }));
   const n = rows.length;
@@ -590,8 +619,12 @@ export function buildBoard(s: Snapshot, fit: BracketFit, model: ModelConstants =
     return { p, z, zProof, columns, implied, age: ageDays(s.as_of, p.listed_at), growth: p.change_7d === null ? 0 : clamp(p.change_7d, -model.growth_cap, model.growth_cap) };
   });
   scored.sort((a, b) => b.implied - a.implied || a.p.slug.localeCompare(b.p.slug));
+  const byTvl = scored.slice().sort((a, b) => b.p.tvl_usd - a.p.tvl_usd || a.p.slug.localeCompare(b.p.slug));
+  const tvlRank = new Map(byTvl.map((r, i) => [r.p.slug, i + 1]));
   return scored.map((r, i) => ({
     rank: i + 1,
+    tvl_rank: tvlRank.get(r.p.slug) ?? 0,
+    leap: (tvlRank.get(r.p.slug) ?? 0) - (i + 1),
     slug: r.p.slug,
     name: r.p.name,
     category: r.p.category,
@@ -616,21 +649,40 @@ export function buildBoard(s: Snapshot, fit: BracketFit, model: ModelConstants =
       age_days: r.age,
     },
     farm_steps: farmSteps(r.p, r.age, r.implied).map(stepText),
-    farm_economics: farmEconomics(r.p, r.age),
+    farm_economics: farmEconomics(r.p, r.age, r.implied),
     watchlist: s.watchlist.includes(r.p.slug),
   }));
 }
 
-/** A farm plan's economics, the same numbers its steps state, drawn from the record. */
-export function farmEconomics(p: SnapshotProtocol, age: number | null): FarmEconomics {
+/**
+ * A farm plan's economics, the same numbers its steps state, drawn from the record, plus what the
+ * farm is worth: the model's implied multiple applied to the capital, less the gas over the hold,
+ * divided by the hours the plan takes. It is a projection from the model, not a promise of yield.
+ */
+export function farmEconomics(p: SnapshotProtocol, age: number | null, implied: number): FarmEconomics {
   const capital = capitalFor(p);
+  const hold = holdDaysFor(age);
+  const weeks = hold / 7;
+  const gasSetup = capital >= 150 ? 16 : 12;
+  const gasWeekly = 4;
+  const gasOverHold = gasSetup + gasWeekly * weeks;
+  const hours = 55 / 60 + (20 / 60) * weeks;
+  const multiple = implied / Math.max(1, p.tvl_usd);
+  const net = capital * (multiple - 1) - gasOverHold;
+  const netPerHour = net / hours;
   return {
     capital_usd: capital,
-    gas_setup_usd: capital >= 150 ? 16 : 12,
-    gas_weekly_usd: 4,
-    hold_days: holdDaysFor(age),
+    gas_setup_usd: gasSetup,
+    gas_weekly_usd: gasWeekly,
+    hold_days: hold,
     setup_minutes: 55,
     weekly_minutes: 20,
+    gas_over_hold_usd: round2(gasOverHold),
+    hours: round2(hours),
+    expected_net_usd: Math.round(net),
+    net_per_hour_usd: round2(netPerHour),
+    net_per_hour_per_100_usd: round2(netPerHour * (100 / capital)),
+    verdict: verdictOf(netPerHour),
   };
 }
 
@@ -706,7 +758,7 @@ export function radarRow(row: BoardRow): RadarRow {
   return {
     rank: row.rank, slug: row.slug, name: row.name, category: row.category, chains: row.chains,
     tvl_usd: row.tvl_usd, change_7d: row.change_7d, mcap_usd: row.mcap_usd, listed_at: row.listed_at,
-    age_days: row.age_days, implied_value_usd: row.implied_value_usd,
+    age_days: row.age_days, tvl_rank: row.tvl_rank, leap: row.leap, implied_value_usd: row.implied_value_usd,
     bracket_low_usd: row.model.bracket_low_usd, bracket_high_usd: row.model.bracket_high_usd,
     z: row.model.z, z_proof: row.model.z_proof, columns: row.model.columns, multiple: row.model.multiple,
     farm_steps: row.farm_steps, farm_economics: row.farm_economics, watchlist: row.watchlist,
@@ -729,6 +781,7 @@ export function buildRadar(s: Snapshot, model: ModelConstants = MODEL): { board:
     ablation: ablate(s, fit, model),
     clean_sheet: cleanSheet(s),
     calibration: calibrate(s, fit, model),
+    farm_verdict: FARM_VERDICT_THRESHOLDS,
     inversion: inversion(board),
     watchlist_size: s.watchlist.length, board_size: board.length, early_size: early, live_size: live.length,
     rows: board.map(radarRow), live,

@@ -53,6 +53,9 @@ a { color: var(--accent); }
 .brand { display: flex; align-items: center; gap: var(--step-3); }
 .mark { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); flex: none; }
 .brand-name { font-family: var(--font-num); font-size: 13px; letter-spacing: 0.02em; color: var(--muted); }
+.brand-text { display: grid; gap: 2px; }
+.brand-title { font-family: var(--font-num); font-size: 15px; line-height: 1.2; font-weight: 600; letter-spacing: 0.02em; }
+.brand-spec { color: var(--muted); font-size: 12px; }
 .top-meta { display: flex; flex-wrap: wrap; gap: var(--step-3); justify-content: flex-end; color: var(--muted); font-size: 13px; }
 .top-meta span { white-space: nowrap; }
 
@@ -70,6 +73,9 @@ a { color: var(--accent); }
 .cover-tag { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
 .cover-formula { font-family: var(--font-num); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; white-space: pre-line; }
 .cover-note { color: var(--muted); font-size: 12px; }
+.cover-verdict { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--step-1) var(--step-3); }
+.cover-verdict b { font-size: 14px; font-weight: 500; }
+.cover-verdict .sub { width: 100%; }
 .cover-chips { display: flex; flex-wrap: wrap; gap: var(--step-1) var(--step-4); color: var(--muted); font-size: 12px; margin-top: var(--step-1); }
 .cover-chips i { font-family: var(--font-num); font-style: normal; color: var(--ink); }
 .cover-steps { margin: 0; padding-left: var(--step-5); display: grid; gap: var(--step-2); }
@@ -78,7 +84,7 @@ a { color: var(--accent); }
 .cover-farm .button { justify-self: start; min-height: 30px; font-size: 13px; }
 .cover-main { display: grid; gap: var(--step-3); align-content: start; }
 .cover-kicker { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; }
-.cover-name { font-size: 44px; }
+.cover-name { font-size: 44px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; text-wrap: balance; }
 .cover-value { display: flex; align-items: baseline; gap: var(--step-3); flex-wrap: wrap; }
 .cover-value b { font-family: var(--font-num); font-size: 40px; font-weight: 500; letter-spacing: -0.03em; }
 .cover-value span { color: var(--muted); font-size: 14px; }
@@ -140,6 +146,13 @@ tbody tr[data-selected="true"] { background: color-mix(in srgb, var(--accent) 8%
 .status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .tag { display: inline-block; padding: 1px var(--step-2); border-radius: 999px; border: 1px solid var(--border); color: var(--muted); font-size: 11px; font-family: var(--font-num); white-space: nowrap; }
 .tag.early { border-style: dashed; }
+.tag.verdict { font-family: var(--font-body); font-weight: 500; }
+.verdict.v-farm { border-color: var(--accent); color: var(--accent); }
+.verdict.v-worth-it { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); color: var(--accent); }
+.verdict.v-thin { color: var(--muted); }
+.verdict.v-skip { border-color: color-mix(in srgb, var(--negative) 45%, var(--border)); color: var(--negative); }
+.verdict-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--step-1) var(--step-3); margin-bottom: var(--step-3); }
+.verdict-line .sub { width: 100%; }
 
 .model { margin-top: var(--step-4); padding: var(--step-5); display: grid; gap: var(--step-4); }
 .formula { font-family: var(--font-num); font-size: 13px; line-height: 1.7; color: var(--muted); overflow-wrap: anywhere; }
@@ -152,9 +165,13 @@ tbody tr[data-selected="true"] { background: color-mix(in srgb, var(--accent) 8%
 .coef-name { color: var(--muted); font-size: 11px; }
 .coef-cell b { font-size: 13px; font-weight: 500; }
 .coef-cell span.num { font-size: 11px; }
-.farm-cell { display: grid; gap: 2px; min-width: 150px; }
+.farm-cell { display: grid; gap: 2px; min-width: 190px; }
 .farm-cell b { font-size: 13px; }
 .farm-cell .sub { font-size: 11px; }
+.farm-line { display: flex; align-items: center; gap: var(--step-2); }
+.rank-cell { display: grid; gap: 1px; justify-items: start; }
+.rank-cell b { font-weight: 500; }
+.leap { font-size: 10px; color: var(--muted); white-space: nowrap; }
 .calib { margin-top: var(--step-2); }
 .calib th, .calib td { padding: var(--step-1) var(--step-2); font-size: 12px; border-bottom: 1px solid var(--border); }
 .calib th { white-space: nowrap; }
