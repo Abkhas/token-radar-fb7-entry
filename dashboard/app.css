@@ -91,6 +91,7 @@ a { color: var(--accent); }
 .cover-row-name { border: 0; background: none; padding: 0; text-align: left; font: inherit; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cover-row-name:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .cover-rows .sub { text-align: right; }
+.cover-check { margin-top: var(--step-2); max-width: 560px; font-size: 12px; }
 .cover-side { display: grid; gap: var(--step-1); align-content: start; border-left: 1px solid var(--border); padding-left: var(--step-5); }
 .cover-fact { display: flex; align-items: baseline; justify-content: space-between; gap: var(--step-3); padding: var(--step-1) 0; }
 .cover-fact b { font-family: var(--font-num); font-size: 18px; font-weight: 500; }

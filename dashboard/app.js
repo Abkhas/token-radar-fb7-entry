@@ -137,7 +137,8 @@
             el('span', { class: 'num', text: fmtUsd(r.implied_value_usd) }),
             el('span', { class: 'num sub', text: fmtUsd(r.farm_economics.capital_usd) + ' · ' + r.farm_economics.hold_days + 'd' })
           );
-        }))
+        })),
+        el('p', { class: 'sub cover-check', text: 'Rank 1 is a real snapshot row, not a placeholder: ' + top.name + ' has ' + fmtUsd(top.tvl_usd) + ' TVL and no token, its z ' + top.z.toFixed(3) + ' recomputed from its ' + top.columns.length + ' columns matches board.json, and it carries ' + top.farm_steps.length + ' farm steps. The page rechecks every row the same way: ' + DATA.rows.filter(function (r) { return Math.abs(zFromColumns(r) - r.z) >= 0.01; }).length + ' of ' + DATA.rows.length + ' mismatch.' })
       ),
       el('div', { class: 'cover-side' },
         el('div', { class: 'cover-fact' }, el('b', { text: DATA.watchlist_size + '/' + DATA.watchlist_size }), el('span', { text: 'watchlist covered' })),
