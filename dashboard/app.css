@@ -84,6 +84,13 @@ a { color: var(--accent); }
 .cover-value span { color: var(--muted); font-size: 14px; }
 .cover-strip { display: flex; flex-wrap: wrap; gap: var(--step-2) var(--step-5); color: var(--muted); font-size: 14px; }
 .cover-strip i { font-family: var(--font-num); font-style: normal; color: var(--ink); }
+.cover-rows { list-style: none; margin: var(--step-1) 0 0; padding: 0; display: grid; gap: var(--step-1); max-width: 520px; }
+.cover-rows li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto 70px; gap: var(--step-3); align-items: baseline; padding: var(--step-1) 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.cover-rows li:last-child { border-bottom: 0; }
+.cover-rank { color: var(--muted); font-family: var(--font-num); font-size: 12px; }
+.cover-row-name { border: 0; background: none; padding: 0; text-align: left; font: inherit; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cover-row-name:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.cover-rows .sub { text-align: right; }
 .cover-side { display: grid; gap: var(--step-1); align-content: start; border-left: 1px solid var(--border); padding-left: var(--step-5); }
 .cover-fact { display: flex; align-items: baseline; justify-content: space-between; gap: var(--step-3); padding: var(--step-1) 0; }
 .cover-fact b { font-family: var(--font-num); font-size: 18px; font-weight: 500; }
@@ -144,6 +151,12 @@ tbody tr[data-selected="true"] { background: color-mix(in srgb, var(--accent) 8%
 .coef-name { color: var(--muted); font-size: 11px; }
 .coef-cell b { font-size: 13px; font-weight: 500; }
 .coef-cell span.num { font-size: 11px; }
+.farm-cell { display: grid; gap: 2px; min-width: 150px; }
+.farm-cell b { font-size: 13px; }
+.farm-cell .sub { font-size: 11px; }
+.calib { margin-top: var(--step-2); }
+.calib th, .calib td { padding: var(--step-1) var(--step-2); font-size: 12px; border-bottom: 1px solid var(--border); }
+.calib th { white-space: nowrap; }
 .coef summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .coef table { margin-top: var(--step-2); }
 .coef th, .coef td { padding: var(--step-2) var(--step-3); font-size: 12px; }

@@ -130,6 +130,22 @@ export interface CleanSheet {
   n: number;
 }
 
+/** One calibration bin: the mean predicted z and the mean actual ln(market cap) of its rows. */
+export interface CalibrationBin {
+  low: number;
+  high: number;
+  predicted: number;
+  actual: number;
+  count: number;
+}
+
+/** The calibration of the shipped coefficients on the fit rows: bins and the actual-on-predicted slope. */
+export interface Calibration {
+  bins: CalibrationBin[];
+  slope: number;
+  n: number;
+}
+
 /** One protocol's rank under two orderings: by TVL and by implied value. */
 export interface InversionRow {
   slug: string;
@@ -150,6 +166,19 @@ export interface FarmStep {
   text: string;
   cost: string;
   time: string;
+}
+
+/** A farm plan's economics, in numbers: what it ties up and what it burns. */
+export interface FarmEconomics {
+  capital_usd: number;
+  /** One-off gas: the wallet, the deposit and fork B's set-up. */
+  gas_setup_usd: number;
+  /** Both forks' upkeep. */
+  gas_weekly_usd: number;
+  hold_days: number;
+  /** One-off minutes: set-up, forks, reward check and log. */
+  setup_minutes: number;
+  weekly_minutes: number;
 }
 
 export interface BoardRow {
@@ -179,6 +208,7 @@ export interface BoardRow {
     age_days: number | null;
   };
   farm_steps: string[];
+  farm_economics: FarmEconomics;
   watchlist: boolean;
 }
 
@@ -201,6 +231,7 @@ export interface RadarRow {
   columns: number[];
   multiple: number;
   farm_steps: string[];
+  farm_economics: FarmEconomics;
   watchlist: boolean;
 }
 
@@ -228,6 +259,7 @@ export interface RadarData {
   refit: { intercept: number; coefficients: number[]; rmse: number };
   ablation: Ablation[];
   clean_sheet: CleanSheet;
+  calibration: Calibration;
   inversion: Inversion;
   watchlist_size: number;
   board_size: number;
@@ -459,6 +491,43 @@ export function ablate(s: Snapshot, fit: BracketFit, model: ModelConstants = MOD
   });
 }
 
+/**
+ * Calibration: the fit rows binned by predicted z, each bin's mean prediction against its mean actual
+ * ln(market cap), and the least-squares slope of actual on predicted (1 is a calibrated model).
+ */
+export function calibrate(s: Snapshot, fit: BracketFit, model: ModelConstants = MODEL): Calibration {
+  const dated = fitRows(s);
+  const rows = dated.map((p) => {
+    const { z } = zOf(p, s, fit, model);
+    return { predicted: z, actual: Math.log(p.mcap_usd as number) };
+  }).sort((a, b) => a.predicted - b.predicted);
+  const binCount = Math.min(5, rows.length);
+  const bins: CalibrationBin[] = [];
+  for (let b = 0; b < binCount; b++) {
+    const from = Math.floor((b * rows.length) / binCount);
+    const to = Math.floor(((b + 1) * rows.length) / binCount);
+    const part = rows.slice(from, to);
+    if (part.length === 0) continue;
+    const mean = (xs: number[]): number => xs.reduce((a, v) => a + v, 0) / xs.length;
+    bins.push({
+      low: round4(part[0].predicted),
+      high: round4(part[part.length - 1].predicted),
+      predicted: round4(mean(part.map((r) => r.predicted))),
+      actual: round4(mean(part.map((r) => r.actual))),
+      count: part.length,
+    });
+  }
+  const mp = rows.reduce((a, r) => a + r.predicted, 0) / Math.max(1, rows.length);
+  const ma = rows.reduce((a, r) => a + r.actual, 0) / Math.max(1, rows.length);
+  let num = 0;
+  let den = 0;
+  for (const r of rows) {
+    num += (r.predicted - mp) * (r.actual - ma);
+    den += (r.predicted - mp) ** 2;
+  }
+  return { bins, slope: round4(den === 0 ? 0 : num / den), n: rows.length };
+}
+
 /** The clean sheet: no model at all, every protocol at the median market cap per TVL dollar. */
 export function cleanSheet(s: Snapshot): CleanSheet {
   const dated = fitRows(s);
@@ -547,8 +616,22 @@ export function buildBoard(s: Snapshot, fit: BracketFit, model: ModelConstants =
       age_days: r.age,
     },
     farm_steps: farmSteps(r.p, r.age, r.implied).map(stepText),
+    farm_economics: farmEconomics(r.p, r.age),
     watchlist: s.watchlist.includes(r.p.slug),
   }));
+}
+
+/** A farm plan's economics, the same numbers its steps state, drawn from the record. */
+export function farmEconomics(p: SnapshotProtocol, age: number | null): FarmEconomics {
+  const capital = capitalFor(p);
+  return {
+    capital_usd: capital,
+    gas_setup_usd: capital >= 150 ? 16 : 12,
+    gas_weekly_usd: 4,
+    hold_days: holdDaysFor(age),
+    setup_minutes: 55,
+    weekly_minutes: 20,
+  };
 }
 
 export function stepText(step: FarmStep): string {
@@ -626,7 +709,7 @@ export function radarRow(row: BoardRow): RadarRow {
     age_days: row.age_days, implied_value_usd: row.implied_value_usd,
     bracket_low_usd: row.model.bracket_low_usd, bracket_high_usd: row.model.bracket_high_usd,
     z: row.model.z, z_proof: row.model.z_proof, columns: row.model.columns, multiple: row.model.multiple,
-    farm_steps: row.farm_steps, watchlist: row.watchlist,
+    farm_steps: row.farm_steps, farm_economics: row.farm_economics, watchlist: row.watchlist,
   };
 }
 
@@ -645,6 +728,7 @@ export function buildRadar(s: Snapshot, model: ModelConstants = MODEL): { board:
     refit: { intercept: refit.intercept, coefficients: refit.coefficients, rmse: refit.rmse },
     ablation: ablate(s, fit, model),
     clean_sheet: cleanSheet(s),
+    calibration: calibrate(s, fit, model),
     inversion: inversion(board),
     watchlist_size: s.watchlist.length, board_size: board.length, early_size: early, live_size: live.length,
     rows: board.map(radarRow), live,
