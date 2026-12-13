@@ -463,6 +463,8 @@
     capital.addEventListener('input', function () { state.capital = Number(capital.value); writeHash(); paintDesk(); });
     var hold = el('input', { type: 'range', id: 'desk-hold', min: '7', max: '90', step: '1', value: String(desk.hold), 'aria-label': 'Hold in days' });
     hold.addEventListener('input', function () { state.hold = Number(hold.value); writeHash(); paintDesk(); });
+    var proofButton = el('button', { class: 'button', type: 'button', text: 'Open row proof' });
+    proofButton.addEventListener('click', function () { openDetail(deskRow().slug); });
     var exportText = el('textarea', { class: 'export-text', id: 'desk-export', rows: '6', readonly: '', 'aria-label': 'The plan export, JSON' });
     var csvText = el('textarea', { class: 'export-text', id: 'desk-csv', rows: '6', readonly: '', 'aria-label': 'The plan export, CSV' });
     var copyButton = el('button', { class: 'button', type: 'button', text: 'Copy JSON' });
@@ -523,7 +525,7 @@
           el('label', { for: 'desk-csv', class: 'sub', text: 'Export, CSV' }),
           csvText.value = deskCsv(d),
           csvText,
-          el('div', { class: 'desk-actions' }, copyButton, download)
+          el('div', { class: 'desk-actions' }, copyButton, download, proofButton)
         )
       ));
       csvText.value = deskCsv(d);
@@ -547,6 +549,25 @@
     );
     paintDesk();
     return panel;
+  }
+
+  // A compact proof strip: the formula and the numbers that can embarrass the model, for the
+  // focused board view where the full model panel is out of the way.
+  function proofStrip() {
+    var sheet = DATA.clean_sheet;
+    return el('section', { class: 'panel proof-strip', id: 'proof-strip' },
+      el('h2', { text: 'Model proof' }),
+      el('div', { class: 'formula', text: 'z = ' + DATA.intercept.toFixed(3) + ' + Σ bᵢ·xᵢ over ' + DATA.columns.length + ' columns · implied = round(exp(z)) · bracket × [' + DATA.bracket.low + ', ' + DATA.bracket.high + ']' }),
+      el('div', { class: 'cover-chips' },
+        el('span', null, el('i', { text: 'R² ' + DATA.fit.r2.toFixed(3) }), ' on ' + DATA.fit.n + ' priced rows'),
+        el('span', null, el('i', { text: DATA.fit.rmse.toFixed(3) }), ' RMSE'),
+        el('span', null, el('i', { text: DATA.fit.walk_rmse.toFixed(3) }), ' walk-forward'),
+        el('span', null, el('i', { text: DATA.fit.two_fold_rmse.toFixed(3) }), ' two-fold held-out'),
+        el('span', null, el('i', { text: DATA.calibration.slope.toFixed(2) }), ' calibration slope'),
+        el('span', null, el('i', { text: sheet.rmse.toFixed(3) }), ' no-model sheet at ' + sheet.multiple + 'x'),
+        el('span', null, el('i', { text: 'ρ ' + DATA.inversion.rho.toFixed(3) }), ' TVL vs implied order')
+      )
+    );
   }
 
   function inversionPanel() {
@@ -651,7 +672,8 @@
     app.textContent = '';
     var shell = el('div', { class: 'shell' });
     shell.appendChild(header());
-    // #at=board is the focused board view, #at=desk the focused desk: no cover above them.
+    // #at=board is the focused board view (the whole board, the desk and a proof strip, no cover),
+    // #at=desk the focused desk: no cover above them.
     if (state.at !== 'board' && state.at !== 'desk') {
       shell.appendChild(cover());
       shell.appendChild(lede());
@@ -668,6 +690,7 @@
     shell.appendChild(controls());
     shell.appendChild(state.tab === 'pre-token' ? boardTable() : liveTable());
     if (state.tab === 'pre-token') shell.appendChild(farmDesk());
+    if (state.tab === 'pre-token' && state.at === 'board') shell.appendChild(proofStrip());
     if (state.tab === 'pre-token' && state.at !== 'board' && state.at !== 'desk') {
       shell.appendChild(modelPanel());
       shell.appendChild(inversionPanel());
