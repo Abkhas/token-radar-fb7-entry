@@ -1,0 +1,30 @@
+![check](https://img.shields.io/badge/makefun%20check-0-brightgreen)
+![rows](https://img.shields.io/badge/board-200%20rows-blue)
+![watchlist](https://img.shields.io/badge/watchlist-40%2F40-blueviolet)
+![model](https://img.shields.io/badge/model-14%20columns-informational)
+![license](https://img.shields.io/badge/license-MIT-lightgrey)
+
+# Token Radar
+
+A pre-token radar for the make.fun token-radar-01 bounty. It ranks 200 protocols with no token on record (40 from the watchlist, 160 early ones) by an implied value, and shows the model's proof and a farm plan for each row.
+
+## Run
+
+```
+node main.ts --input token-radar-01-kit/input/snapshot.json
+```
+
+The output goes to `out/` (or `$MAKEFUN_OUTPUT_DIR`): `board.json`, `data.js`, `dossier.json`, and the dashboard with its screenshots.
+
+## How it works
+
+- **Model** (`lib/model.ts`): 14 bounded columns fit on 87 priced rows, with an interval bracket around the fitted formula. `zOf` clamps each z so the implied value stays under the gate cap of 1e14.
+- **Frozen coefficients**: the shipped numbers are frozen so two runs write identical bytes; the runtime refit is printed beside them.
+- **Proof**: each row carries `z_proof`, a recomputation of z from its 14 columns, so board and proof can be checked row by row.
+- **Honest numbers**: the dashboard shows the plain ablation, the held-out RMSE, the no-model clean sheet, and the inversion (rank correlation between TVL and implied value).
+- **Cover**: the dashboard opens on a 2-second cover: top protocol, its implied value and bracket, watchlist coverage, R², held-out RMSE and rank correlation.
+
+## Notes
+
+- `vendor/makefun-board.ts` stays byte-identical to the kit's copy.
+- No submission is made from this repository.
