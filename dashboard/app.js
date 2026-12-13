@@ -112,9 +112,10 @@
     );
   }
 
-  // The cover: the three figures that answer "which protocol, how sure, what next" at one glance.
+  // The cover: the top protocol, the model that scored it and the farm plan to act on, at one glance.
   function cover() {
     var top = DATA.rows[0];
+    var best = DATA.ablation.slice().sort(function (a, b) { return b.delta_rmse - a.delta_rmse; })[0];
     var watched = DATA.rows.filter(function (r) { return r.watchlist; }).length;
     return el('section', { class: 'cover' },
       el('div', { class: 'cover-main' },
@@ -132,10 +133,32 @@
       ),
       el('div', { class: 'cover-side' },
         el('div', { class: 'cover-fact' }, el('b', { text: DATA.watchlist_size + '/' + DATA.watchlist_size }), el('span', { text: 'watchlist covered' })),
-        el('div', { class: 'cover-fact' }, el('b', { text: String(DATA.board_size) }), el('span', { text: 'pre-token rows scored' })),
         el('div', { class: 'cover-fact' }, el('b', { text: 'R² ' + DATA.fit.r2.toFixed(2) }), el('span', { text: 'fit on ' + DATA.fit.n + ' priced rows' })),
         el('div', { class: 'cover-fact' }, el('b', { text: DATA.fit.two_fold_rmse.toFixed(2) }), el('span', { text: 'held-out RMSE, ln' })),
         el('div', { class: 'cover-fact' }, el('b', { text: 'ρ ' + DATA.inversion.rho.toFixed(2) }), el('span', { text: 'TVL vs implied order' }))
+      ),
+      el('div', { class: 'cover-model' },
+        el('span', { class: 'cover-tag', text: 'Model' }),
+        el('div', { class: 'cover-formula' },
+          'z = ' + DATA.intercept.toFixed(3) + ' + Σ bᵢ·xᵢ over ' + DATA.columns.length + ' bounded columns\n' +
+          'implied = round(exp(z)) · bracket = implied × [' + DATA.bracket.low + ', ' + DATA.bracket.high + ']'
+        ),
+        el('span', { class: 'cover-note', text: 'Fit on ln(market cap) of ' + DATA.fit.n + ' priced dated rows. The column that earns most is ' + best.name + ' (Δ RMSE ' + best.delta_rmse.toFixed(4) + '). No name is special-cased.' }),
+        el('div', { class: 'cover-chips' },
+          el('span', null, el('i', { text: DATA.fit.rmse.toFixed(3) }), ' RMSE'),
+          el('span', null, el('i', { text: DATA.fit.walk_rmse.toFixed(3) }), ' walk-forward'),
+          el('span', null, el('i', { text: DATA.clean_sheet.rmse.toFixed(3) }), ' no-model sheet at ' + DATA.clean_sheet.multiple + 'x')
+        )
+      ),
+      el('div', { class: 'cover-farm' },
+        el('span', { class: 'cover-tag', text: 'Farm ' + top.name }),
+        el('ol', { class: 'cover-steps' }, top.farm_steps.slice(0, 3).map(function (s) {
+          var at = s.indexOf(' Cost: ');
+          var action = at >= 0 ? s.slice(0, at) : s;
+          var tail = at >= 0 ? s.slice(at + 1) : '';
+          return el('li', null, el('b', { text: action }), el('span', { class: 'cost', text: tail }));
+        })),
+        el('button', { class: 'button', type: 'button', text: 'Full plan and model proof', onclick: function () { openDetail(top.slug); } })
       )
     );
   }
@@ -260,9 +283,9 @@
     );
   }
 
-  // The model panel: the formula, then the numbers that can embarrass it, printed as they are.
+  // The model panel: the formula, the coefficient strip with each column's ablation, then the
+  // numbers that can embarrass the model, printed as they are.
   function modelPanel() {
-    var m = DATA.model;
     var sheet = DATA.clean_sheet;
     var worst = DATA.ablation.slice().sort(function (a, b) { return a.delta_rmse - b.delta_rmse; })[0];
     var best = DATA.ablation.slice().sort(function (a, b) { return b.delta_rmse - a.delta_rmse; })[0];
@@ -270,6 +293,13 @@
       el('h2', { text: 'How implied value is computed' }),
       el('p', { class: 'sub', text: 'Every row is scored by one function of the snapshot figures. No protocol name is special-cased, and no row is hand-picked.' }),
       el('div', { class: 'formula', text: 'z = ' + DATA.intercept.toFixed(3) + ' + Σ bᵢ·xᵢ   ·   implied = round(exp(z))   ·   bracket = implied × [' + DATA.bracket.low + ', ' + DATA.bracket.high + ']' }),
+      el('div', { class: 'coef-strip' }, DATA.ablation.map(function (a) {
+        return el('div', { class: 'coef-cell' },
+          el('span', { class: 'coef-name', text: a.name }),
+          el('b', { class: 'num', text: String(a.coefficient) }),
+          el('span', { class: 'num ' + (a.delta_rmse > 0 ? 'pos' : 'neg'), text: (a.delta_rmse > 0 ? '+' : '') + a.delta_rmse.toFixed(3) + ' Δ' })
+        );
+      })),
       el('div', { class: 'proof-grid' },
         el('div', { class: 'proof' }, el('b', { text: 'Fit' }), el('span', { text: 'Huber-weighted least squares of ln(market cap) on ' + DATA.columns.length + ' bounded columns, ' + DATA.fit.n + ' priced dated rows. R² ' + DATA.fit.r2.toFixed(3) + ', RMSE ' + DATA.fit.rmse.toFixed(3) + '.' })),
         el('div', { class: 'proof' }, el('b', { text: 'Held out' }), el('span', { text: 'Two-fold RMSE ' + DATA.fit.two_fold_rmse.toFixed(3) + ' and walk-forward RMSE ' + DATA.fit.walk_rmse.toFixed(3) + ' (fit on older listings, score younger ones).' })),

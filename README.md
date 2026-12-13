@@ -22,7 +22,7 @@ The output goes to `out/` (or `$MAKEFUN_OUTPUT_DIR`): `board.json`, `data.js`, `
 - **Frozen coefficients**: the shipped numbers are frozen so two runs write identical bytes; the runtime refit is printed beside them.
 - **Proof**: each row carries `z_proof`, a recomputation of z from its 14 columns, so board and proof can be checked row by row.
 - **Honest numbers**: the dashboard shows the plain ablation, the held-out RMSE, the no-model clean sheet, and the inversion (rank correlation between TVL and implied value).
-- **Cover**: the dashboard opens on a 2-second cover: top protocol, its implied value and bracket, watchlist coverage, R², held-out RMSE and rank correlation.
+- **Cover**: the dashboard opens on a 2-second cover: top protocol, its implied value and bracket, watchlist coverage, R², held-out RMSE and rank correlation, the model (formula, bracket, best ablation column, three error numbers) and the top row's farm plan.
 
 ## Notes
 

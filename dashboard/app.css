@@ -56,11 +56,26 @@ a { color: var(--accent); }
 .top-meta { display: flex; flex-wrap: wrap; gap: var(--step-3); justify-content: flex-end; color: var(--muted); font-size: 13px; }
 .top-meta span { white-space: nowrap; }
 
-/* The cover: the top row in one glance. */
+/* The cover: the top row, the model and a farm plan in one glance. */
 .cover {
-  display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 0.5fr); gap: var(--step-6);
+  display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 0.5fr); gap: var(--step-4) var(--step-6);
   padding: var(--step-6) 0 var(--step-5); align-items: stretch;
 }
+.cover-model, .cover-farm {
+  grid-column: span 1; display: grid; gap: var(--step-2); align-content: start;
+  border-top: 1px solid var(--border); padding-top: var(--step-4);
+}
+.cover-model { grid-column: 1; }
+.cover-farm { grid-column: 2; }
+.cover-tag { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
+.cover-formula { font-family: var(--font-num); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; white-space: pre-line; }
+.cover-note { color: var(--muted); font-size: 12px; }
+.cover-chips { display: flex; flex-wrap: wrap; gap: var(--step-1) var(--step-4); color: var(--muted); font-size: 12px; margin-top: var(--step-1); }
+.cover-chips i { font-family: var(--font-num); font-style: normal; color: var(--ink); }
+.cover-steps { margin: 0; padding-left: var(--step-5); display: grid; gap: var(--step-2); }
+.cover-steps li { font-size: 12px; }
+.cover-steps b { display: block; font-weight: 500; }
+.cover-farm .button { justify-self: start; min-height: 30px; font-size: 13px; }
 .cover-main { display: grid; gap: var(--step-3); align-content: start; }
 .cover-kicker { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; }
 .cover-name { font-size: 44px; }
@@ -124,6 +139,11 @@ tbody tr[data-selected="true"] { background: color-mix(in srgb, var(--accent) 8%
 .proof { border: 1px solid var(--border); border-radius: var(--radius-control); padding: var(--step-3); display: grid; gap: var(--step-1); align-content: start; }
 .proof b { font-size: 13px; }
 .proof span { color: var(--muted); font-size: 12px; }
+.coef-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--step-2); }
+.coef-cell { border: 1px solid var(--border); border-radius: var(--radius-control); padding: var(--step-2); display: grid; gap: 2px; }
+.coef-name { color: var(--muted); font-size: 11px; }
+.coef-cell b { font-size: 13px; font-weight: 500; }
+.coef-cell span.num { font-size: 11px; }
 .coef summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .coef table { margin-top: var(--step-2); }
 .coef th, .coef td { padding: var(--step-2) var(--step-3); font-size: 12px; }
@@ -168,6 +188,7 @@ tbody tr[data-selected="true"] { background: color-mix(in srgb, var(--accent) 8%
 @media (max-width: 900px) {
   .shell { padding: var(--step-4); }
   .cover, .lede { grid-template-columns: 1fr; gap: var(--step-4); }
+  .cover-model, .cover-farm { grid-column: 1; }
   .cover-side, .facts { border-left: 0; border-top: 1px solid var(--border); padding-left: 0; padding-top: var(--step-4); }
   .cover-name { font-size: 32px; }
   .cover-value b { font-size: 30px; }
