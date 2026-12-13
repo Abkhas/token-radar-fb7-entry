@@ -667,7 +667,7 @@ export function farmEconomics(p: SnapshotProtocol, age: number | null, implied: 
   const gasWeekly = 4;
   const gasOverHold = gasSetup + gasWeekly * weeks;
   const hours = 55 / 60 + (20 / 60) * weeks;
-  const multiple = implied / Math.max(1, p.tvl_usd);
+  const multiple = round4(implied / Math.max(1, p.tvl_usd));
   const net = capital * (multiple - 1) - gasOverHold;
   const netPerHour = net / hours;
   return {
@@ -679,11 +679,104 @@ export function farmEconomics(p: SnapshotProtocol, age: number | null, implied: 
     weekly_minutes: 20,
     gas_over_hold_usd: round2(gasOverHold),
     hours: round2(hours),
-    expected_net_usd: Math.round(net),
+    expected_net_usd: round2(net),
     net_per_hour_usd: round2(netPerHour),
     net_per_hour_per_100_usd: round2(netPerHour * (100 / capital)),
     verdict: verdictOf(netPerHour),
   };
+}
+
+export interface FarmDeskOptions {
+  capital_usd: number;
+  hold_days: number;
+}
+
+export interface FarmDay {
+  day: number;
+  /** The share of the model's implied multiple reached by this day: 1 + (multiple - 1) × day ÷ hold. */
+  multiple: number;
+  /** capital × multiple, less the capital: the projected gain so far. */
+  gain_usd: number;
+  /** Set-up gas, then upkeep for every week of the hold begun by this day. */
+  gas_usd: number;
+  /** gain - gas: the projected net if the position is closed on this day. */
+  net_usd: number;
+}
+
+export interface FarmDesk {
+  slug: string;
+  name: string;
+  capital_usd: number;
+  hold_days: number;
+  multiple: number;
+  gas_setup_usd: number;
+  gas_weekly_usd: number;
+  days: FarmDay[];
+  /** The last day's figures: the same net and hours farmEconomics reports for the same options. */
+  net_usd: number;
+  net_per_hour_usd: number;
+  verdict: FarmVerdict;
+}
+
+/**
+ * The farm desk: a plan's day-by-day projection for a capital and a hold. The multiple accrues
+ * linearly to the model's implied multiple; gas is the set-up once, then the weekly upkeep; the
+ * hours are the plan's set-up plus its weekly work. It is a projection, not a promise of yield.
+ */
+export function farmDesk(row: BoardRow, options: FarmDeskOptions): FarmDesk {
+  const capital = Math.max(1, Math.round(options.capital_usd));
+  const hold = Math.max(1, Math.min(365, Math.round(options.hold_days)));
+  const multiple = row.model.multiple;
+  const gasSetup = row.farm_economics.gas_setup_usd;
+  const gasWeekly = row.farm_economics.gas_weekly_usd;
+  const days: FarmDay[] = [];
+  for (let day = 1; day <= hold; day++) {
+    const m = round4(1 + (multiple - 1) * (day / hold));
+    const gain = capital * (m - 1);
+    const gas = round2(gasSetup + gasWeekly * (day / 7));
+    days.push({ day, multiple: m, gain_usd: round2(gain), gas_usd: gas, net_usd: round2(gain - gas) });
+  }
+  const hours = 55 / 60 + (20 / 60) * (hold / 7);
+  const rawNet = capital * (multiple - 1) - (gasSetup + gasWeekly * (hold / 7));
+  const netPerHour = rawNet / hours;
+  return {
+    slug: row.slug,
+    name: row.name,
+    capital_usd: capital,
+    hold_days: hold,
+    multiple,
+    gas_setup_usd: gasSetup,
+    gas_weekly_usd: gasWeekly,
+    days,
+    net_usd: round2(rawNet),
+    net_per_hour_usd: round2(netPerHour),
+    verdict: verdictOf(netPerHour),
+  };
+}
+
+/** The desk's plan as text: one CSV line per day, then the closing row, so it can be kept as a log. */
+export function farmDeskCsv(desk: FarmDesk): string {
+  const lines = [`day,multiple,gain_usd,gas_usd,net_usd`];
+  for (const d of desk.days) lines.push(`${d.day},${d.multiple},${d.gain_usd},${d.gas_usd},${d.net_usd}`);
+  lines.push(`hold,${desk.hold_days},capital,${desk.capital_usd},net,${desk.net_usd},net_per_hour,${desk.net_per_hour_usd},verdict,${desk.verdict}`);
+  return lines.join('\n');
+}
+
+/** The desk's plan as JSON, the same numbers the table shows. */
+export function farmDeskJson(desk: FarmDesk): string {
+  return JSON.stringify({
+    protocol: desk.name,
+    slug: desk.slug,
+    capital_usd: desk.capital_usd,
+    hold_days: desk.hold_days,
+    implied_multiple: desk.multiple,
+    gas_setup_usd: desk.gas_setup_usd,
+    gas_weekly_usd: desk.gas_weekly_usd,
+    net_usd: desk.net_usd,
+    net_per_hour_usd: desk.net_per_hour_usd,
+    verdict: desk.verdict,
+    days: desk.days,
+  }, null, 2);
 }
 
 export function stepText(step: FarmStep): string {
@@ -842,6 +935,12 @@ export function boardIssue(board: BoardRow[], s: Snapshot): string | null {
     if (steps.length < 3 || steps.length > 12) return `${r.slug} has ${steps.length} farm steps`;
     for (const step of steps) if (step.length < 20 || step.length > 600) return `${r.slug} has a farm step of ${step.length} characters`;
     if (!Number.isSafeInteger(r.implied_value_usd) || r.implied_value_usd <= 0) return `${r.slug} has implied value ${r.implied_value_usd}`;
+    // The desk's last day must agree with the row's economics at the same capital and hold: one formula, two views.
+    const again = farmDesk(r, { capital_usd: r.farm_economics.capital_usd, hold_days: r.farm_economics.hold_days });
+    if (again.hold_days !== r.farm_economics.hold_days || again.net_usd !== r.farm_economics.expected_net_usd || again.net_per_hour_usd !== r.farm_economics.net_per_hour_usd || again.verdict !== r.farm_economics.verdict) {
+      return `${r.slug} has a desk that ends at ${again.net_usd}, ${again.net_per_hour_usd} and ${again.verdict}, not ${r.farm_economics.expected_net_usd}, ${r.farm_economics.net_per_hour_usd} and ${r.farm_economics.verdict}`;
+    }
+    if (again.days.length !== r.farm_economics.hold_days || again.days[again.days.length - 1].gas_usd !== r.farm_economics.gas_over_hold_usd) return `${r.slug} has a desk whose last day does not match its gas over the hold`;
   }
   return null;
 }

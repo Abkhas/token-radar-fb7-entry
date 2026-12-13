@@ -8,7 +8,8 @@
   var DATA = window.RADAR;
   if (!DATA) return;
   var app = document.getElementById('board');
-  var state = { q: '', category: 'all', tab: 'pre-token', sort: 'implied', dir: -1, selected: null, at: '' };
+  var state = { q: '', category: 'all', tab: 'pre-token', sort: 'implied', dir: -1, selected: null, at: '', desk: null, capital: null, hold: null };
+  var deskBody = null;
 
   function fmtUsd(n) {
     if (n === null || n === undefined || !isFinite(n)) return 'n/a';
@@ -78,12 +79,18 @@
     if (params.get('p')) state.selected = params.get('p');
     if (params.get('category')) state.category = params.get('category');
     if (params.get('at')) state.at = params.get('at');
+    if (params.get('d')) state.desk = params.get('d');
+    if (params.get('c')) state.capital = Number(params.get('c'));
+    if (params.get('h')) state.hold = Number(params.get('h'));
   }
   function writeHash() {
     var params = new URLSearchParams();
     if (state.q) params.set('q', state.q);
     if (state.category !== 'all') params.set('category', state.category);
     if (state.selected) params.set('p', state.selected);
+    if (state.desk) params.set('d', state.desk);
+    if (state.capital) params.set('c', String(state.capital));
+    if (state.hold) params.set('h', String(state.hold));
     var next = params.toString();
     if (next) window.history.replaceState(null, '', '#' + next);
     else window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -390,6 +397,158 @@
     );
   }
 
+  // The farm desk: one row's plan day by day, at a capital and a hold you set with sliders, with
+  // the plan's export in the open. The same formula as the row economics, shown over time.
+  function deskRow() {
+    var slug = state.desk || state.selected || DATA.rows[0].slug;
+    return DATA.rows.filter(function (r) { return r.slug === slug; })[0] || DATA.rows[0];
+  }
+  function deskOptions(row) {
+    var eco = row.farm_economics;
+    return {
+      capital: state.capital === null || !isFinite(state.capital) ? eco.capital_usd : state.capital,
+      hold: state.hold === null || !isFinite(state.hold) ? eco.hold_days : state.hold
+    };
+  }
+  function deskData(row, options) {
+    var hold = Math.max(1, Math.min(365, Math.round(options.hold)));
+    var capital = Math.max(1, Math.round(options.capital));
+    var days = [];
+    for (var day = 1; day <= hold; day++) {
+      var m = Math.round((1 + (row.multiple - 1) * (day / hold)) * 1e4) / 1e4;
+      var gain = capital * (m - 1);
+      var gas = Math.round((row.farm_economics.gas_setup_usd + row.farm_economics.gas_weekly_usd * (day / 7)) * 100) / 100;
+      days.push({ day: day, multiple: m, gain: gain, gas: gas, net: gain - gas });
+    }
+    var hours = 55 / 60 + (20 / 60) * (hold / 7);
+    var rawNet = capital * (row.multiple - 1) - (row.farm_economics.gas_setup_usd + row.farm_economics.gas_weekly_usd * (hold / 7));
+    var perHour = rawNet / hours;
+    return {
+      slug: row.slug, name: row.name, capital: capital, hold: hold, multiple: row.multiple,
+      gasSetup: row.farm_economics.gas_setup_usd, gasWeekly: row.farm_economics.gas_weekly_usd,
+      days: days, net: rawNet, perHour: perHour,
+      verdict: deskVerdict(perHour)
+    };
+  }
+  function deskVerdict(perHour) {
+    var t = DATA.farm_verdict;
+    if (perHour >= t.farm) return 'Farm';
+    if (perHour >= t.worth) return 'Worth it';
+    if (perHour >= t.thin) return 'Thin';
+    return 'Skip';
+  }
+  function deskCsv(desk) {
+    var lines = ['day,multiple,gain_usd,gas_usd,net_usd'];
+    desk.days.forEach(function (d) { lines.push(d.day + ',' + d.multiple + ',' + d.gain.toFixed(2) + ',' + d.gas.toFixed(2) + ',' + d.net.toFixed(2)); });
+    lines.push('hold,' + desk.hold + ',capital,' + desk.capital + ',net,' + desk.net.toFixed(2) + ',net_per_hour,' + desk.perHour.toFixed(2) + ',verdict,' + desk.verdict);
+    return lines.join('\n');
+  }
+  function deskJson(desk) {
+    return JSON.stringify({
+      protocol: desk.name, slug: desk.slug, capital_usd: desk.capital, hold_days: desk.hold,
+      implied_multiple: desk.multiple, gas_setup_usd: desk.gasSetup, gas_weekly_usd: desk.gasWeekly,
+      net_usd: Math.round(desk.net * 100) / 100, net_per_hour_usd: Math.round(desk.perHour * 100) / 100, verdict: desk.verdict,
+      days: desk.days.map(function (d) { return { day: d.day, multiple: d.multiple, gain_usd: Math.round(d.gain * 100) / 100, gas_usd: Math.round(d.gas * 100) / 100, net_usd: Math.round(d.net * 100) / 100 }; })
+    }, null, 2);
+  }
+  function farmDesk() {
+    var row = deskRow();
+    var options = deskOptions(row);
+    var desk = deskData(row, options);
+    var rowSelect = el('select', { id: 'desk-row', 'aria-label': 'Farm desk protocol' }, DATA.rows.map(function (r) {
+      return el('option', { value: r.slug, text: '#' + r.rank + ' ' + r.name + ' (' + r.farm_economics.verdict + ')', selected: r.slug === row.slug ? 'selected' : null });
+    }));
+    rowSelect.addEventListener('change', function () { state.desk = rowSelect.value; writeHash(); render(); });
+    var capital = el('input', { type: 'range', id: 'desk-capital', min: '10', max: '500', step: '10', value: String(desk.capital), 'aria-label': 'Capital in dollars' });
+    capital.addEventListener('input', function () { state.capital = Number(capital.value); writeHash(); paintDesk(); });
+    var hold = el('input', { type: 'range', id: 'desk-hold', min: '7', max: '90', step: '1', value: String(desk.hold), 'aria-label': 'Hold in days' });
+    hold.addEventListener('input', function () { state.hold = Number(hold.value); writeHash(); paintDesk(); });
+    var exportText = el('textarea', { class: 'export-text', id: 'desk-export', rows: '6', readonly: '', 'aria-label': 'The plan export, JSON' });
+    var csvText = el('textarea', { class: 'export-text', id: 'desk-csv', rows: '6', readonly: '', 'aria-label': 'The plan export, CSV' });
+    var copyButton = el('button', { class: 'button', type: 'button', text: 'Copy JSON' });
+    copyButton.addEventListener('click', function () {
+      exportText.select();
+      var done = function () { copyButton.textContent = 'Copied'; setTimeout(function () { copyButton.textContent = 'Copy JSON'; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(exportText.value).then(done, function () { document.execCommand('copy'); done(); });
+      else { document.execCommand('copy'); done(); }
+    });
+    var download = el('button', { class: 'button', type: 'button', text: 'Download CSV' });
+    download.addEventListener('click', function () {
+      var blob = new Blob([csvText.value], { type: 'text/csv' });
+      var url = URL.createObjectURL(blob);
+      var a = el('a', { href: url, download: 'farm-' + desk.slug + '.csv' });
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    });
+    deskBody = el('div', { class: 'desk-body' });
+    function paintDesk() {
+      var r = deskRow();
+      var o = deskOptions(r);
+      var d = deskData(r, o);
+      var tbody = el('tbody');
+      d.days.forEach(function (day) {
+        tbody.appendChild(el('tr', { class: day.day === d.hold ? 'last' : null },
+          el('td', { class: 'num', text: String(day.day) }),
+          el('td', { class: 'num', text: day.multiple.toFixed(4) + 'x' }),
+          el('td', { class: 'num', text: fmtNet(day.gain) }),
+          el('td', { class: 'num', text: '$' + day.gas.toFixed(2) }),
+          el('td', { class: 'num ' + (day.net >= 0 ? 'pos' : 'neg'), text: fmtNet(day.net) })
+        ));
+      });
+      deskBody.textContent = '';
+      deskBody.appendChild(el('div', { class: 'desk-head' },
+        el('div', { class: 'desk-line' },
+          el('span', { class: 'tag verdict v-' + verdictClass(d.verdict), text: d.verdict }),
+          el('b', { class: 'num', text: fmtNet(d.perHour) + ' net per hour' }),
+          el('span', { class: 'sub', text: fmtNet(d.net) + ' net over ' + d.hold + 'd at ' + fmtUsd(d.capital) + ' capital, multiple ' + d.multiple + 'x' })
+        ),
+        el('span', { class: 'sub', text: 'Day by day: the multiple accrues linearly to the model\u2019s implied multiple, gas is the set-up then $' + d.gasWeekly + ' a week. A projection, not a promised yield.' })
+      ));
+      deskBody.appendChild(el('div', { class: 'desk-grid' },
+        el('div', { class: 'table-wrap desk-table' },
+          el('table', null,
+            el('caption', { class: 'sub', text: 'Day · multiple · projected gain · gas · projected net' }),
+            el('thead', null, el('tr', null,
+              el('th', { scope: 'col', text: 'Day' }), el('th', { scope: 'col', text: 'Multiple' }), el('th', { scope: 'col', text: 'Gain' }), el('th', { scope: 'col', text: 'Gas' }), el('th', { scope: 'col', text: 'Net' })
+            )),
+            tbody
+          )
+        ),
+        el('div', { class: 'desk-export' },
+          el('label', { for: 'desk-export', class: 'sub', text: 'Export, JSON (exposed: copy it or save the CSV)' }),
+          exportText.value = deskJson(d),
+          exportText,
+          el('label', { for: 'desk-csv', class: 'sub', text: 'Export, CSV' }),
+          csvText.value = deskCsv(d),
+          csvText,
+          el('div', { class: 'desk-actions' }, copyButton, download)
+        )
+      ));
+      csvText.value = deskCsv(d);
+      var capitalLabel = document.getElementById('desk-capital-label');
+      if (capitalLabel) capitalLabel.textContent = fmtUsd(d.capital);
+      var holdLabel = document.getElementById('desk-hold-label');
+      if (holdLabel) holdLabel.textContent = d.hold + ' days';
+      var netLabel = document.getElementById('desk-net-label');
+      if (netLabel) netLabel.textContent = fmtNet(d.net) + ' at ' + fmtNet(d.perHour) + '/h';
+    }
+    var panel = el('section', { class: 'panel desk', id: 'farm-desk' },
+      el('h2', { text: 'Farm desk' }),
+      el('p', { class: 'sub', text: 'Pick a protocol and set the capital and the hold. The desk projects the plan day by day from the model\u2019s implied multiple and the row\u2019s gas, and exports the plan it shows.' }),
+      el('div', { class: 'desk-controls' },
+        el('div', { class: 'field' }, el('label', { for: 'desk-row', text: 'Protocol' }), rowSelect),
+        el('div', { class: 'field' }, el('label', { for: 'desk-capital', text: 'Capital' }), el('span', { class: 'num', id: 'desk-capital-label', text: fmtUsd(desk.capital) }), capital),
+        el('div', { class: 'field' }, el('label', { for: 'desk-hold', text: 'Hold' }), el('span', { class: 'num', id: 'desk-hold-label', text: desk.hold + ' days' }), hold),
+        el('div', { class: 'field' }, el('span', { class: 'sub' }), el('b', { class: 'num', id: 'desk-net-label', text: fmtNet(desk.net) + ' at ' + fmtNet(desk.perHour) + '/h' }))
+      ),
+      deskBody
+    );
+    paintDesk();
+    return panel;
+  }
+
   function inversionPanel() {
     var inv = DATA.inversion;
     function list(title, note, items) {
@@ -481,23 +640,41 @@
     }
   }
 
+  // The desk table scrolls in its own box: once it is in the page, show its last rows, where the
+  // plan's net lands. The header stays on top of the box.
+  function settleDesk() {
+    var wrap = document.querySelector('.desk-table');
+    if (wrap) wrap.scrollTop = wrap.scrollHeight;
+  }
+
   function render() {
     app.textContent = '';
     var shell = el('div', { class: 'shell' });
     shell.appendChild(header());
-    // #at=board is the focused board view: the filters and the table, without the cover above them.
-    if (state.at !== 'board') {
+    // #at=board is the focused board view, #at=desk the focused desk: no cover above them.
+    if (state.at !== 'board' && state.at !== 'desk') {
       shell.appendChild(cover());
       shell.appendChild(lede());
     }
+    if (state.at === 'desk') {
+      shell.appendChild(farmDesk());
+      app.appendChild(shell);
+      app.setAttribute('aria-busy', 'false');
+      settleDesk();
+      if (!dialog.isConnected) app.appendChild(dialog);
+      if (state.selected) openDetail(state.selected);
+      return;
+    }
     shell.appendChild(controls());
     shell.appendChild(state.tab === 'pre-token' ? boardTable() : liveTable());
-    if (state.tab === 'pre-token' && state.at !== 'board') {
+    if (state.tab === 'pre-token') shell.appendChild(farmDesk());
+    if (state.tab === 'pre-token' && state.at !== 'board' && state.at !== 'desk') {
       shell.appendChild(modelPanel());
       shell.appendChild(inversionPanel());
     }
     app.appendChild(shell);
     app.setAttribute('aria-busy', 'false');
+    settleDesk();
     if (!dialog.isConnected) app.appendChild(dialog);
     if (state.selected) openDetail(state.selected);
   }

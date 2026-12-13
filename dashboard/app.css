@@ -172,6 +172,22 @@ tbody tr[data-selected="true"] { background: color-mix(in srgb, var(--accent) 8%
 .rank-cell { display: grid; gap: 1px; justify-items: start; }
 .rank-cell b { font-weight: 500; }
 .leap { font-size: 10px; color: var(--muted); white-space: nowrap; }
+.desk { margin-top: var(--step-4); padding: var(--step-5); display: grid; gap: var(--step-3); }
+.desk-controls { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--step-3); align-items: end; }
+.desk-controls .field { display: grid; gap: var(--step-1); }
+.desk-controls input[type="range"] { width: 100%; accent-color: var(--accent); }
+.desk-controls select { min-height: 32px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); padding: 0 var(--step-2); font: inherit; max-width: 100%; }
+.desk-head { display: grid; gap: var(--step-1); }
+.desk-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--step-1) var(--step-3); }
+.desk-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--step-4); align-items: start; }
+.desk-table { max-height: 340px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-control); }
+.desk-table table { min-width: 0; }
+.desk-table th, .desk-table td { padding: var(--step-1) var(--step-2); font-size: 12px; }
+.desk-table thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.desk-table tr.last td { border-top: 1px solid var(--accent); font-weight: 500; }
+.desk-export { display: grid; gap: var(--step-1); align-content: start; }
+.export-text { width: 100%; height: 132px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--canvas); color: var(--ink); font-family: var(--font-num); font-size: 11px; line-height: 1.5; padding: var(--step-2); resize: vertical; box-sizing: border-box; }
+.desk-actions { display: flex; gap: var(--step-2); margin-top: var(--step-1); }
 .calib { margin-top: var(--step-2); }
 .calib th, .calib td { padding: var(--step-1) var(--step-2); font-size: 12px; border-bottom: 1px solid var(--border); }
 .calib th { white-space: nowrap; }
