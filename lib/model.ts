@@ -295,8 +295,46 @@ export interface RadarData {
   board_size: number;
   early_size: number;
   live_size: number;
+  ledger: Ledger;
   rows: RadarRow[];
   live: LiveRow[];
+}
+
+/**
+ * One protocol in the ledger: every protocol the snapshot holds, not only the board's, so the
+ * entry accounts for all of them. A ranked row carries the board's implied value; a protocol whose
+ * token trades carries the market cap the snapshot records, and the model's z is checked against
+ * it.
+ */
+export interface LedgerRow {
+  slug: string;
+  name: string;
+  /** watchlist or early when the board ranks it; live when its token trades; set-aside otherwise. */
+  state: 'watchlist' | 'early' | 'live' | 'set-aside';
+  tvl_usd: number;
+  /** The model's z, for every row, ranked or not. */
+  z: number;
+  implied_value_usd: number | null;
+  recorded_value_usd: number | null;
+  multiple: number | null;
+  /** z − ln(recorded market cap): how far the model is off on a protocol that already trades. */
+  residual: number | null;
+  board_rank: number | null;
+}
+
+export interface Ledger {
+  total: number;
+  watchlist: number;
+  early: number;
+  live: number;
+  set_aside: number;
+  /** Protocols whose token trades: z is checked against their recorded market cap. */
+  resolved: number;
+  /** RMSE of z against ln(recorded market cap) over the resolved rows. */
+  resolved_z: number;
+  /** The median residual: the model's typical bias, in ln. */
+  median_residual: number;
+  rows: LedgerRow[];
 }
 
 export class SnapshotError extends Error {
@@ -308,7 +346,6 @@ export class SnapshotError extends Error {
 
 const DAY_MS = 86_400_000;
 export const EARLY_ROWS = 160;
-export const LIVE_ROWS = 24;
 
 export function ageDays(asOf: string, listedAt: string | null): number | null {
   if (listedAt === null) return null;
@@ -839,12 +876,65 @@ export function farmSteps(p: SnapshotProtocol, age: number | null, implied: numb
   ];
 }
 
+/** Every protocol whose token trades with a market cap on record, largest first: the ledger's live set. */
 export function liveRows(s: Snapshot): LiveRow[] {
   return s.protocols
-    .filter((p) => !isPreToken(p) && p.category !== 'CEX')
+    .filter((p) => p.mcap_usd !== null && p.mcap_usd > 0 && p.category !== 'CEX')
     .sort((a, b) => (b.mcap_usd ?? 0) - (a.mcap_usd ?? 0) || b.tvl_usd - a.tvl_usd)
-    .slice(0, LIVE_ROWS)
     .map((p) => ({ slug: p.slug, name: p.name, category: p.category, chains: p.chains, tvl_usd: p.tvl_usd, mcap_usd: p.mcap_usd, change_7d: p.change_7d }));
+}
+
+/**
+ * The proof ledger: every protocol in the snapshot, scored by the one function. A board row keeps
+ * its board rank and implied value; a protocol whose token trades is judged against the market cap
+ * the snapshot records; nothing is dropped, so the board can be checked against the whole field.
+ */
+export function ledger(s: Snapshot, board: BoardRow[], fit: BracketFit, model: ModelConstants = MODEL): Ledger {
+  const onBoard = new Map(board.map((r) => [r.slug, r]));
+  const watch = new Set(s.watchlist);
+  const rows: LedgerRow[] = s.protocols.map((p) => {
+    const row = onBoard.get(p.slug);
+    const ranked = row !== undefined;
+    const recorded = !isPreToken(p) && p.mcap_usd !== null && p.mcap_usd > 0 ? p.mcap_usd : null;
+    const { z } = zOf(p, s, fit, model);
+    const state: LedgerRow['state'] = ranked ? (watch.has(p.slug) ? 'watchlist' : 'early') : recorded === null || p.category === 'CEX' ? 'set-aside' : 'live';
+    return {
+      slug: p.slug,
+      name: p.name,
+      state,
+      tvl_usd: p.tvl_usd,
+      z: round6(z),
+      implied_value_usd: recorded === null ? Math.max(1, Math.round(Math.exp(z))) : null,
+      recorded_value_usd: recorded,
+      multiple: ranked ? row.model.multiple : recorded === null ? null : round4(Math.exp(z) / recorded),
+      residual: recorded === null ? null : round6(z - Math.log(recorded)),
+      board_rank: ranked ? row.rank : null,
+    };
+  });
+  // The board in its own rank order, then the rest of the field by z: the board can be read against
+  // everything the snapshot holds, and the rows the model did not rank are still all there.
+  rows.sort((a, b) => {
+    if (a.board_rank !== null && b.board_rank !== null) return a.board_rank - b.board_rank;
+    if (a.board_rank !== null) return -1;
+    if (b.board_rank !== null) return 1;
+    return b.z - a.z || a.slug.localeCompare(b.slug);
+  });
+  const res = rows.filter((r) => r.residual !== null).map((r) => r.residual as number);
+  const sorted = res.slice().sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const med = sorted.length === 0 ? 0 : sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  const count = (st: LedgerRow['state']): number => rows.filter((r) => r.state === st).length;
+  return {
+    total: rows.length,
+    watchlist: count('watchlist'),
+    early: count('early'),
+    live: count('live'),
+    set_aside: count('set-aside'),
+    resolved: res.length,
+    resolved_z: round6(Math.sqrt(res.reduce((a, v) => a + v * v, 0) / Math.max(1, res.length))),
+    median_residual: round6(med),
+    rows,
+  };
 }
 
 export function radarRow(row: BoardRow): RadarRow {
@@ -877,6 +967,7 @@ export function buildRadar(s: Snapshot, model: ModelConstants = MODEL): { board:
     farm_verdict: FARM_VERDICT_THRESHOLDS,
     inversion: inversion(board),
     watchlist_size: s.watchlist.length, board_size: board.length, early_size: early, live_size: live.length,
+    ledger: ledger(s, board, fit, model),
     rows: board.map(radarRow), live,
   };
   return { board, radar, fit, refit };

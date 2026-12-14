@@ -1,7 +1,5 @@
-// Token Radar's dashboard. It reads window.RADAR (written beside dashboard/ by main.ts) and renders
-// the cover, the ranked board, a filterable table, the model's honest numbers and a per-protocol
-// detail drawer with the model's own inputs and the protocol's farm plan. No network: every byte it
-// shows is in data.js.
+// Token Radar's dashboard: reads window.RADAR (written beside it by main.ts) and renders the cover,
+// the board, the model proof, the farm desk, the proof ledger and a detail drawer. No network.
 (function () {
   'use strict';
 
@@ -63,8 +61,7 @@
     return node;
   }
 
-  // The row's own proof: the page recomputes z from the printed columns and the shipped
-  // coefficients and checks it against the z board.json carries.
+  // The row's own proof: z recomputed from the printed columns and the shipped coefficients.
   function zFromColumns(row) {
     var sum = DATA.intercept;
     row.columns.forEach(function (v, i) { sum += v * (DATA.coefficients[i] || 0); });
@@ -162,7 +159,7 @@
             el('span', { class: 'num sub', text: r.farm_economics.verdict + ' · ' + fmtNet(r.farm_economics.net_per_hour_usd) + '/h' })
           );
         })),
-        el('p', { class: 'sub cover-check', text: 'Rank 1 is a real snapshot row, not a placeholder: ' + top.name + ' has ' + fmtUsd(top.tvl_usd) + ' TVL and no token, its z ' + top.z.toFixed(3) + ' recomputed from its ' + top.columns.length + ' columns matches board.json, and it carries ' + top.farm_steps.length + ' farm steps. The page rechecks every row the same way: ' + DATA.rows.filter(function (r) { return Math.abs(zFromColumns(r) - r.z) >= 0.01; }).length + ' of ' + DATA.rows.length + ' mismatch.' })
+        el('p', { class: 'sub cover-check', text: 'Rank 1 is a real snapshot row, not a placeholder: ' + top.name + ', ' + fmtUsd(top.tvl_usd) + ' TVL, no token. Its z ' + top.z.toFixed(3) + ' recomputes from its ' + top.columns.length + ' columns, and ' + DATA.rows.filter(function (r) { return Math.abs(zFromColumns(r) - r.z) >= 0.01; }).length + ' of ' + DATA.rows.length + ' board rows mismatch.' })
       ),
       el('div', { class: 'cover-side' },
         el('div', { class: 'cover-fact' }, el('b', { text: DATA.watchlist_size + '/' + DATA.watchlist_size }), el('span', { text: 'watchlist covered' })),
@@ -176,7 +173,7 @@
           'z = ' + DATA.intercept.toFixed(3) + ' + Σ bᵢ·xᵢ over ' + DATA.columns.length + ' bounded columns\n' +
           'implied = round(exp(z)) · bracket = implied × [' + DATA.bracket.low + ', ' + DATA.bracket.high + ']'
         ),
-        el('span', { class: 'cover-note', text: 'Fit on ln(market cap) of ' + DATA.fit.n + ' priced dated rows. The column that earns most is ' + best.name + ' (Δ RMSE ' + best.delta_rmse.toFixed(4) + '). No name is special-cased.' }),
+        el('span', { class: 'cover-note', text: 'Fit on ln(market cap) of ' + DATA.fit.n + ' priced rows; the best column is ' + best.name + '. No name is special-cased.' }),
         el('div', { class: 'cover-chips' },
           el('span', null, el('i', { text: DATA.fit.rmse.toFixed(3) }), ' RMSE'),
           el('span', null, el('i', { text: DATA.fit.walk_rmse.toFixed(3) }), ' walk-forward'),
@@ -215,7 +212,7 @@
     return el('section', { class: 'lede' },
       el('div', null,
         el('h2', { text: DATA.watchlist_size + ' watchlist protocols and ' + DATA.early_size + ' early ones, ranked by implied value and judged for farming' }),
-        el('p', { text: 'The watchlist is the floor: every protocol with at least ' + fmtUsd(DATA.floor_usd) + ' of TVL and no token on record. The early radar adds pre-token protocols below that floor. Implied value is a model, not a promise.' })
+        el('p', { text: 'The watchlist is every protocol with at least ' + fmtUsd(DATA.floor_usd) + ' TVL and no token on record; the early radar adds pre-token ones below it. Implied value is a model, not a promise.' })
       ),
       el('div', { class: 'facts' },
         el('div', { class: 'fact' }, el('span', { text: 'Early rows below the floor' }), el('b', { text: String(DATA.early_size) })),
@@ -264,11 +261,13 @@
         el('button', { class: 'button primary', type: 'button', text: 'Clear filters', onclick: function () { state.q = ''; state.category = 'all'; writeHash(); render(); } })
       ));
     }
-    var max = list[0].implied_value_usd || 1;
     var tbody = el('tbody');
     list.forEach(function (r) {
       var growth = r.change_7d === null ? 'n/a' : fmtPct(r.change_7d);
       var growthClass = r.change_7d === null ? '' : r.change_7d >= 0 ? 'pos' : 'neg';
+      var proof = zFromColumns(r);
+      var ok = Math.abs(proof - r.z) < 0.01;
+      var eco = r.farm_economics;
       tbody.appendChild(el('tr', {
         'data-selected': state.selected === r.slug ? 'true' : 'false',
         tabindex: '0',
@@ -281,29 +280,32 @@
         )),
         el('td', null, el('div', { class: 'name' },
           el('b', { text: r.name }),
-          el('span', { class: 'sub', text: (r.category || 'Other') + ' on ' + (r.chains && r.chains.length ? r.chains.slice(0, 2).join(', ') : 'an unnamed chain') })
+          el('span', { class: 'sub', text: (r.category || 'Other') + ' · ' + (r.chains && r.chains.length ? r.chains[0] : 'no chain') })
         )),
         el('td', null, r.watchlist ? el('span', { class: 'tag', text: 'watchlist' }) : el('span', { class: 'tag early', text: 'early' })),
         el('td', { class: 'num', text: fmtUsd(r.tvl_usd) }),
         el('td', { class: 'num ' + growthClass, text: growth }),
         el('td', { class: 'num', text: fmtAge(r.age_days) }),
-        el('td', null, el('div', { class: 'implied' },
-          el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.max(3, Math.round((r.implied_value_usd / max) * 100)) + '%' })),
-          el('span', { class: 'num', text: fmtUsd(r.implied_value_usd) })
+        el('td', { class: 'num', text: fmtUsd(r.implied_value_usd) }),
+        el('td', { class: 'num', text: r.multiple.toFixed(2) + 'x' }),
+        el('td', { class: 'num bracket', text: fmtUsd(r.bracket_low_usd) + ' .. ' + fmtUsd(r.bracket_high_usd) }),
+        el('td', { class: 'num', text: r.z.toFixed(3) }),
+        el('td', { class: 'num ' + (ok ? 'pos' : 'neg'), text: proof.toFixed(3) + (ok ? ' ok' : ' differs') }),
+        el('td', null, el('span', { class: 'tag verdict v-' + verdictClass(eco.verdict), text: eco.verdict })),
+        el('td', { class: 'num' }, el('div', { class: 'stack' },
+          el('b', { text: fmtNet(eco.net_per_hour_usd) + '/h' }),
+          el('span', { class: 'sub', text: fmtNet(eco.expected_net_usd) + ' net' })
         )),
-        el('td', null, el('div', { class: 'farm-cell' },
-          el('div', { class: 'farm-line' },
-            el('span', { class: 'tag verdict v-' + verdictClass(r.farm_economics.verdict), text: r.farm_economics.verdict }),
-            el('b', { class: 'num', text: fmtNet(r.farm_economics.net_per_hour_usd) + '/h' })
-          ),
-          el('span', { class: 'sub', text: fmtUsd(r.farm_economics.capital_usd) + ' cap · $' + r.farm_economics.gas_over_hold_usd + ' gas · ' + r.farm_economics.hold_days + 'd · ' + r.farm_economics.hours + 'h' })
+        el('td', null, el('div', { class: 'stack' },
+          el('span', { class: 'num farm-wrap', text: fmtUsd(eco.capital_usd) + ' cap · $' + eco.gas_over_hold_usd + ' gas' }),
+          el('span', { class: 'sub', text: eco.hold_days + 'd hold · ' + eco.hours + 'h · ' + fmtNet(eco.net_per_hour_per_100_usd) + ' per $100/h' })
         ))
       ));
     });
     return el('div', { class: 'panel', id: 'board-table' },
       el('div', { class: 'table-wrap' },
         el('table', null,
-          el('caption', { class: 'sub', text: 'Pre-token protocols, strongest implied value first. Select a row for its model proof and farm plan.' }),
+          el('caption', { class: 'sub', text: 'Strongest implied value first, the whole farm on every row; select a row for its full proof.' }),
           el('thead', null, el('tr', null,
             sortHeader('implied', 'Rank'),
             sortHeader('name', 'Protocol'),
@@ -311,8 +313,14 @@
             sortHeader('tvl', 'TVL'),
             sortHeader('growth', '7d'),
             sortHeader('age', 'Age'),
-            sortHeader('implied', 'Implied value'),
-            el('th', { scope: 'col', text: 'Farm: verdict · net/h · capital · gas · hold' })
+            sortHeader('implied', 'Implied'),
+            el('th', { scope: 'col', text: '×TVL' }),
+            el('th', { scope: 'col', text: 'Bracket' }),
+            el('th', { scope: 'col', text: 'z' }),
+            el('th', { scope: 'col', text: 'z, recomputed' }),
+            el('th', { scope: 'col', text: 'Farm verdict' }),
+            el('th', { scope: 'col', text: 'Net/h' }),
+            el('th', { scope: 'col', class: 'farm-th', text: 'Farm: capital · gas · hold · hours · per $100' })
           )),
           tbody
         )
@@ -333,10 +341,49 @@
       ));
     });
     return el('div', { class: 'panel' },
-      el('div', { class: 'table-wrap' },
+      el('div', { class: 'table-wrap live-table' },
         el('table', null,
-          el('caption', { class: 'sub', text: 'Token live: these protocols already trade, so their market cap is a fact, not a model. They are set aside from the pre-token ranking.' }),
+          el('caption', { class: 'sub', text: 'Token live: these already trade, so their market cap is a fact, not a model. They are set aside from the ranking.' }),
           el('thead', null, el('tr', null, el('th', { scope: 'col', text: 'Status' }), el('th', { scope: 'col', text: 'Protocol' }), el('th', { scope: 'col', text: 'TVL' }), el('th', { scope: 'col', text: '7d' }), el('th', { scope: 'col', text: 'Market cap' }), el('th', { scope: 'col', text: 'Token' }))),
+          tbody
+        )
+      )
+    );
+  }
+
+  // The proof ledger: every protocol in the snapshot, sorted by the model's own z. A ranked row keeps
+  // its board rank; a protocol whose token trades is judged against its recorded market cap.
+  function ledgerTable() {
+    var L = DATA.ledger;
+    var tbody = el('tbody');
+    L.rows.forEach(function (r) {
+      var stateTag = r.state === 'watchlist' ? el('span', { class: 'tag', text: 'watchlist' })
+        : r.state === 'early' ? el('span', { class: 'tag early', text: 'early' })
+        : r.state === 'live' ? el('span', { class: 'tag', text: 'live' })
+        : el('span', { class: 'tag early', text: 'set aside' });
+      tbody.appendChild(el('tr', null,
+        el('td', { class: 'num', text: r.board_rank === null ? '\u2013' : '#' + r.board_rank }),
+        el('td', null, el('div', { class: 'name' }, el('b', { text: r.name }), el('span', { class: 'sub', text: r.slug }))),
+        el('td', null, stateTag),
+        el('td', { class: 'num', text: fmtUsd(r.tvl_usd) }),
+        el('td', { class: 'num', text: r.z.toFixed(3) }),
+        el('td', { class: 'num', text: r.implied_value_usd === null ? '\u2013' : fmtUsd(r.implied_value_usd) }),
+        el('td', { class: 'num', text: r.recorded_value_usd === null ? '\u2013' : fmtUsd(r.recorded_value_usd) }),
+        el('td', { class: 'num', text: r.multiple === null ? '\u2013' : r.multiple + 'x' }),
+        el('td', { class: 'num ' + (r.residual === null ? '' : r.residual >= 0 ? 'pos' : 'neg'), text: r.residual === null ? '\u2013' : (r.residual >= 0 ? '+' : '') + r.residual.toFixed(2) })
+      ));
+    });
+    return el('section', { class: 'panel ledger', id: 'ledger' },
+      el('h2', { text: 'Proof ledger: all ' + L.total + ' protocols in the snapshot' }),
+      el('p', { class: 'sub', text: 'All ' + L.total + ' protocols the snapshot holds, ranked by the same z: ' + L.watchlist + ' watchlist, ' + L.early + ' early, ' + L.live + ' live and ' + L.set_aside + ' set aside (no token, or a CEX). The ' + L.resolved + ' live rows are checked against ln(market cap): RMSE ' + L.resolved_z.toFixed(3) + ', median residual ' + L.median_residual.toFixed(3) + '. Nothing is dropped.' }),
+      el('div', { class: 'table-wrap ledger-table' },
+        el('table', null,
+          el('caption', { class: 'sub', text: 'The 200 board rows in rank order, then the rest of the field by z: rank · protocol · state · TVL · z · implied · market cap · multiple · residual (z − ln cap).' }),
+          el('thead', null, el('tr', null,
+            el('th', { scope: 'col', text: 'Rank' }), el('th', { scope: 'col', text: 'Protocol' }), el('th', { scope: 'col', text: 'State' }),
+            el('th', { scope: 'col', text: 'TVL' }), el('th', { scope: 'col', text: 'z' }), el('th', { scope: 'col', text: 'Implied' }),
+            el('th', { scope: 'col', text: 'Market cap' }), el('th', { scope: 'col', text: 'Multiple' }), el('th', { scope: 'col', text: 'Residual' })
+          )),
           tbody
         )
       )
@@ -351,7 +398,7 @@
     var best = DATA.ablation.slice().sort(function (a, b) { return b.delta_rmse - a.delta_rmse; })[0];
     return el('section', { class: 'panel model' },
       el('h2', { text: 'How implied value is computed' }),
-      el('p', { class: 'sub', text: 'Every row is scored by one function of the snapshot figures. No protocol name is special-cased, and no row is hand-picked.' }),
+      el('p', { class: 'sub', text: 'Every row is scored by one function of the snapshot figures; no name is special-cased.' }),
       el('div', { class: 'formula', text: 'z = ' + DATA.intercept.toFixed(3) + ' + Σ bᵢ·xᵢ   ·   implied = round(exp(z))   ·   bracket = implied × [' + DATA.bracket.low + ', ' + DATA.bracket.high + ']' }),
       el('div', { class: 'coef-strip' }, DATA.ablation.map(function (a) {
         return el('div', { class: 'coef-cell' },
@@ -362,15 +409,13 @@
       })),
       el('div', { class: 'proof-grid' },
         el('div', { class: 'proof' }, el('b', { text: 'Fit' }), el('span', { text: 'Huber-weighted least squares of ln(market cap) on ' + DATA.columns.length + ' bounded columns, ' + DATA.fit.n + ' priced dated rows. R² ' + DATA.fit.r2.toFixed(3) + ', RMSE ' + DATA.fit.rmse.toFixed(3) + '.' })),
-        el('div', { class: 'proof' }, el('b', { text: 'Held out' }), el('span', { text: 'Two-fold RMSE ' + DATA.fit.two_fold_rmse.toFixed(3) + ' and walk-forward RMSE ' + DATA.fit.walk_rmse.toFixed(3) + ' (fit on older listings, score younger ones).' })),
-        el('div', { class: 'proof' }, el('b', { text: 'Without a model' }), el('span', { text: 'Clean sheet: every protocol at ' + sheet.multiple + 'x its TVL scores RMSE ' + sheet.rmse.toFixed(3) + ' and misses ' + sheet.miss + ' of ' + sheet.n + ' rows. The model beats it by ' + (sheet.rmse - DATA.fit.rmse).toFixed(3) + '.' })),
-        el('div', { class: 'proof' }, el('b', { text: 'Ablation' }), el('span', { text: 'Dropping one column at a time: the biggest earner is ' + best.name + ' (' + best.delta_rmse.toFixed(4) + '), the weakest is ' + worst.name + ' (' + worst.delta_rmse.toFixed(4) + '). Negative means the column costs error when present.' })),
-        el('div', { class: 'proof' }, el('b', { text: 'Order' }), el('span', { text: 'TVL and implied ranks agree at ρ ' + DATA.inversion.rho.toFixed(3) + ' over the board: the model reorders, it does not repeat the TVL table.' })),
-        el('div', { class: 'proof' }, el('b', { text: 'Farm verdict' }), el('span', { text: 'Net = capital × (implied multiple − 1) − gas over the hold; hours = set-up + weekly work × weeks; net per hour = net ÷ hours. ' + verdictScale() + '. Gas is fixed, so the net scales with the capital.' }))
+        el('div', { class: 'proof' }, el('b', { text: 'Held out' }), el('span', { text: 'Two-fold RMSE ' + DATA.fit.two_fold_rmse.toFixed(3) + ' and walk-forward RMSE ' + DATA.fit.walk_rmse.toFixed(3) + ', fit on older listings and scored on younger ones.' })),
+        el('div', { class: 'proof' }, el('b', { text: 'Without a model' }), el('span', { text: 'Clean sheet: every protocol at ' + sheet.multiple + 'x TVL scores RMSE ' + sheet.rmse.toFixed(3) + ', missing ' + sheet.miss + ' of ' + sheet.n + '. The model beats it by ' + (sheet.rmse - DATA.fit.rmse).toFixed(3) + '.' })),
+        el('div', { class: 'proof' }, el('b', { text: 'Ablation' }), el('span', { text: 'Drop one column at a time: the biggest earner is ' + best.name + ' (' + best.delta_rmse.toFixed(4) + '), the weakest ' + worst.name + ' (' + worst.delta_rmse.toFixed(4) + ').' }))
       ),
       el('div', { class: 'proof' },
         el('b', { text: 'Calibration: predicted z against actual ln(market cap)' }),
-        el('span', { text: 'The ' + DATA.calibration.n + ' fit rows in ' + DATA.calibration.bins.length + ' bins by predicted z; the slope of actual on predicted is ' + DATA.calibration.slope.toFixed(3) + ' (1 is calibrated).' }),
+        el('span', { text: 'The ' + DATA.calibration.n + ' fit rows in ' + DATA.calibration.bins.length + ' bins by predicted z; slope of actual on predicted ' + DATA.calibration.slope.toFixed(3) + ' (1 is calibrated).' }),
         el('table', { class: 'calib' },
           el('thead', null, el('tr', null, el('th', { scope: 'col', text: 'Bin z' }), el('th', { scope: 'col', text: 'Rows' }), el('th', { scope: 'col', text: 'Mean predicted' }), el('th', { scope: 'col', text: 'Mean actual' }), el('th', { scope: 'col', text: 'Gap' }))),
           el('tbody', null, DATA.calibration.bins.map(function (b) {
@@ -397,8 +442,7 @@
     );
   }
 
-  // The farm desk: one row's plan day by day, at a capital and a hold you set with sliders, with
-  // the plan's export in the open. The same formula as the row economics, shown over time.
+  // The farm desk: one row's plan day by day at a capital and a hold you set, with its export.
   function deskRow() {
     var slug = state.desk || state.selected || DATA.rows[0].slug;
     return DATA.rows.filter(function (r) { return r.slug === slug; })[0] || DATA.rows[0];
@@ -466,7 +510,6 @@
     var proofButton = el('button', { class: 'button', type: 'button', text: 'Open row proof' });
     proofButton.addEventListener('click', function () { openDetail(deskRow().slug); });
     var exportText = el('textarea', { class: 'export-text', id: 'desk-export', rows: '6', readonly: '', 'aria-label': 'The plan export, JSON' });
-    var csvText = el('textarea', { class: 'export-text', id: 'desk-csv', rows: '6', readonly: '', 'aria-label': 'The plan export, CSV' });
     var copyButton = el('button', { class: 'button', type: 'button', text: 'Copy JSON' });
     copyButton.addEventListener('click', function () {
       exportText.select();
@@ -476,7 +519,7 @@
     });
     var download = el('button', { class: 'button', type: 'button', text: 'Download CSV' });
     download.addEventListener('click', function () {
-      var blob = new Blob([csvText.value], { type: 'text/csv' });
+      var blob = new Blob([deskCsv(deskData(deskRow(), deskOptions(deskRow())))], { type: 'text/csv' });
       var url = URL.createObjectURL(blob);
       var a = el('a', { href: url, download: 'farm-' + desk.slug + '.csv' });
       document.body.appendChild(a);
@@ -506,7 +549,7 @@
           el('b', { class: 'num', text: fmtNet(d.perHour) + ' net per hour' }),
           el('span', { class: 'sub', text: fmtNet(d.net) + ' net over ' + d.hold + 'd at ' + fmtUsd(d.capital) + ' capital, multiple ' + d.multiple + 'x' })
         ),
-        el('span', { class: 'sub', text: 'Day by day: the multiple accrues linearly to the model\u2019s implied multiple, gas is the set-up then $' + d.gasWeekly + ' a week. A projection, not a promised yield.' })
+        el('span', { class: 'sub', text: 'The multiple accrues linearly, gas is the set-up then $' + d.gasWeekly + ' a week. A projection, not a promised yield.' })
       ));
       deskBody.appendChild(el('div', { class: 'desk-grid' },
         el('div', { class: 'table-wrap desk-table' },
@@ -519,16 +562,12 @@
           )
         ),
         el('div', { class: 'desk-export' },
-          el('label', { for: 'desk-export', class: 'sub', text: 'Export, JSON (exposed: copy it or save the CSV)' }),
+          el('label', { for: 'desk-export', class: 'sub', text: 'Export, JSON' }),
           exportText.value = deskJson(d),
           exportText,
-          el('label', { for: 'desk-csv', class: 'sub', text: 'Export, CSV' }),
-          csvText.value = deskCsv(d),
-          csvText,
           el('div', { class: 'desk-actions' }, copyButton, download, proofButton)
         )
       ));
-      csvText.value = deskCsv(d);
       var capitalLabel = document.getElementById('desk-capital-label');
       if (capitalLabel) capitalLabel.textContent = fmtUsd(d.capital);
       var holdLabel = document.getElementById('desk-hold-label');
@@ -538,7 +577,7 @@
     }
     var panel = el('section', { class: 'panel desk', id: 'farm-desk' },
       el('h2', { text: 'Farm desk' }),
-      el('p', { class: 'sub', text: 'Pick a protocol and set the capital and the hold. The desk projects the plan day by day from the model\u2019s implied multiple and the row\u2019s gas, and exports the plan it shows.' }),
+      el('p', { class: 'sub', text: 'Pick a protocol, set the capital and the hold: the desk projects the plan day by day and exports what it shows.' }),
       el('div', { class: 'desk-controls' },
         el('div', { class: 'field' }, el('label', { for: 'desk-row', text: 'Protocol' }), rowSelect),
         el('div', { class: 'field' }, el('label', { for: 'desk-capital', text: 'Capital' }), el('span', { class: 'num', id: 'desk-capital-label', text: fmtUsd(desk.capital) }), capital),
@@ -563,31 +602,9 @@
         el('span', null, el('i', { text: DATA.fit.rmse.toFixed(3) }), ' RMSE'),
         el('span', null, el('i', { text: DATA.fit.walk_rmse.toFixed(3) }), ' walk-forward'),
         el('span', null, el('i', { text: DATA.fit.two_fold_rmse.toFixed(3) }), ' two-fold held-out'),
-        el('span', null, el('i', { text: DATA.calibration.slope.toFixed(2) }), ' calibration slope'),
         el('span', null, el('i', { text: sheet.rmse.toFixed(3) }), ' no-model sheet at ' + sheet.multiple + 'x'),
         el('span', null, el('i', { text: 'ρ ' + DATA.inversion.rho.toFixed(3) }), ' TVL vs implied order')
       )
-    );
-  }
-
-  function inversionPanel() {
-    var inv = DATA.inversion;
-    function list(title, note, items) {
-      return el('section', { class: 'panel split' },
-        el('h2', { text: title }),
-        el('p', { class: 'sub', text: note }),
-        el('ol', { class: 'movers' }, items.map(function (r) {
-          return el('li', null,
-            el('b', { text: r.name }),
-            el('span', { class: 'num', text: 'TVL #' + r.tvl_rank + ' → implied #' + r.implied_rank }),
-            el('span', { class: 'num tag', text: r.multiple + 'x' })
-          );
-        }))
-      );
-    }
-    return el('div', { class: 'inversion' },
-      list('Leaps: small TVL, big implied', 'The rows the model lifts most. A leap is where TVL rank and implied rank disagree, not a promise the token exists.', inv.leaps),
-      list('Lags: big TVL, small implied', 'The rows the model pulls down most: large TVL with little of the record that earns a multiple.', inv.lags)
     );
   }
 
@@ -621,7 +638,7 @@
         el('div', null, el('span', { text: 'Bracket' }), el('b', { class: 'num', text: fmtUsd(row.bracket_low_usd) + ' .. ' + fmtUsd(row.bracket_high_usd) })),
         el('div', null, el('span', { text: 'Implied value' }), el('b', { class: 'num', text: fmtUsd(row.implied_value_usd) }))
       ),
-      el('p', { class: 'sub', text: 'Proof: the page recomputes z = ' + z.toFixed(3) + ' from this row’s ' + row.columns.length + ' columns and the shipped coefficients, and board.json carries ' + row.z.toFixed(3) + (ok ? '. They match.' : '. They differ: the data would be stale.') + ' This is an estimate, not a price.' })
+      el('p', { class: 'sub', text: 'Proof: z = ' + z.toFixed(3) + ' recomputed here from this row’s ' + row.columns.length + ' columns; board.json carries ' + row.z.toFixed(3) + (ok ? '. They match.' : '. They differ: the data would be stale.') + ' An estimate, not a price.' })
     ));
     var eco = row.farm_economics;
     dialog.appendChild(el('section', { class: 'detail-section' },
@@ -643,7 +660,7 @@
         el('div', null, el('span', { text: 'Net per hour, per $100 of capital' }), el('b', { class: 'num', text: fmtNet(eco.net_per_hour_per_100_usd) })),
         el('div', null, el('span', { text: 'Total cost over the hold' }), el('b', { class: 'num', text: fmtUsd(eco.capital_usd + eco.gas_over_hold_usd) + ' (capital is not spent)' }))
       ),
-      el('p', { class: 'sub', text: 'Verdict: ' + verdictScale() + '. Net = capital × (implied multiple − 1) − gas over the hold, over the hours the plan takes; gas is fixed, so doubling the position doubles the net.' })
+      el('p', { class: 'sub', text: 'Verdict: ' + verdictScale() + '. Net = capital × (multiple − 1) − gas, over the hours the plan takes; doubling the position doubles the net.' })
     ));
     dialog.appendChild(el('section', { class: 'detail-section' },
       el('h3', { text: 'Farm plan' }),
@@ -661,8 +678,7 @@
     }
   }
 
-  // The desk table scrolls in its own box: once it is in the page, show its last rows, where the
-  // plan's net lands. The header stays on top of the box.
+  // The desk table scrolls in its own box: show its last rows, where the plan's net lands.
   function settleDesk() {
     var wrap = document.querySelector('.desk-table');
     if (wrap) wrap.scrollTop = wrap.scrollHeight;
@@ -674,9 +690,16 @@
     shell.appendChild(header());
     // #at=board is the focused board view (the whole board, the desk and a proof strip, no cover),
     // #at=desk the focused desk: no cover above them.
-    if (state.at !== 'board' && state.at !== 'desk') {
+    if (state.at !== 'board' && state.at !== 'desk' && state.at !== 'ledger') {
       shell.appendChild(cover());
       shell.appendChild(lede());
+    }
+    if (state.at === 'ledger') {
+      shell.appendChild(ledgerTable());
+      app.appendChild(shell);
+      app.setAttribute('aria-busy', 'false');
+      if (!dialog.isConnected) app.appendChild(dialog);
+      return;
     }
     if (state.at === 'desk') {
       shell.appendChild(farmDesk());
@@ -693,7 +716,7 @@
     if (state.tab === 'pre-token' && state.at === 'board') shell.appendChild(proofStrip());
     if (state.tab === 'pre-token' && state.at !== 'board' && state.at !== 'desk') {
       shell.appendChild(modelPanel());
-      shell.appendChild(inversionPanel());
+      shell.appendChild(ledgerTable());
     }
     app.appendChild(shell);
     app.setAttribute('aria-busy', 'false');

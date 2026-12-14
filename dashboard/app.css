@@ -165,10 +165,25 @@ tbody tr[data-selected="true"] { background: color-mix(in srgb, var(--accent) 8%
 .coef-name { color: var(--muted); font-size: 11px; }
 .coef-cell b { font-size: 13px; font-weight: 500; }
 .coef-cell span.num { font-size: 11px; }
-.farm-cell { display: grid; gap: 2px; min-width: 190px; }
+.farm-cell { display: grid; gap: 2px; }
+.farm-th { white-space: normal; }
+.farm-wrap { white-space: nowrap; }
+.bracket { white-space: normal; }
+#board-table td:last-child .sub { white-space: normal; }
 .farm-cell b { font-size: 13px; }
 .farm-cell .sub { font-size: 11px; }
 .farm-line { display: flex; align-items: center; gap: var(--step-2); }
+.stack { display: grid; gap: 1px; }
+.stack b { font-weight: 500; white-space: nowrap; }
+#board-table table { min-width: 0; }
+#board-table th, #board-table td { padding: var(--step-2); }
+.live-table { max-height: 420px; overflow-y: auto; }
+.live-table thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.ledger .cover-chips { margin-top: 0; }
+.ledger-table { max-height: 560px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-control); }
+.ledger-table th, .ledger-table td { padding: var(--step-1) var(--step-2); font-size: 12px; }
+.ledger-table thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.ledger-table tbody tr { cursor: default; }
 .rank-cell { display: grid; gap: 1px; justify-items: start; }
 .rank-cell b { font-weight: 500; }
 .leap { font-size: 10px; color: var(--muted); white-space: nowrap; }
